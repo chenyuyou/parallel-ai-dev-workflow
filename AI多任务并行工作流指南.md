@@ -411,7 +411,12 @@ fi
 
 if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
   echo "Session ${SESSION_NAME} 已存在，直接进入..."
+  # 在 tmux 里调用时用 switch-client 切换；在普通终端里才 attach
+if [ -n "${TMUX:-}" ]; then
+  tmux switch-client -t "$SESSION_NAME"
+else
   exec tmux attach -t "$SESSION_NAME"
+fi
 fi
 
 # 创建主窗口：左 58% 跑 agy（实施），右 42% 跑 codex（审稿）
@@ -429,7 +434,12 @@ tmux new-window -t "$SESSION_NAME" -n "shell" -c "$TARGET_DIR"
 tmux select-window -t "${SESSION_NAME}:work"
 tmux select-pane -t "$LEFT_PANE"
 
-exec tmux attach -t "$SESSION_NAME"
+# 在 tmux 里调用时用 switch-client 切换；在普通终端里才 attach
+if [ -n "${TMUX:-}" ]; then
+  tmux switch-client -t "$SESSION_NAME"
+else
+  exec tmux attach -t "$SESSION_NAME"
+fi
 ```
 
 2. **`~/.local/bin/ai-task-done`**（任务合并完成后，一键关 `tmux` + 删 worktree + 安全删已合入分支）：
