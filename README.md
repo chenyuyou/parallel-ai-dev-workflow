@@ -50,4 +50,4 @@
 - 修正 `.review/` 全局忽略可能覆盖已有 `core.excludesfile` 的问题；
 - 修正多轮迭代里 `git commit -am` 漏掉 `git add -N` 新文件的坑；
 - `ai-task-done` 一并清理审查快照 worktree；Zellij 会话检测兼容带后缀的输出；
-- `scripts/` 目录提供可直接复制到 `~/.local/bin` 的脚本与配置。
+- `scripts/` 目录提供可直接复制到 `~/.local/bin` 的脚本与配置；新增 `ai-review-save <task> <round>` 把只读 codex 窗格的审稿输出落盘为 `.review/round-N.md`。

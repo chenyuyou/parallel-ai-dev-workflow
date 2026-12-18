@@ -666,7 +666,7 @@ Step 1: [左 agy] 理解需求 -> 写方案/改代码 -> 跑测试自检
 Step 2: 冻结本轮快照 (agy 停手 + git add -N . 让新文件进入 diff；大改动也可提交后走快照模式)
    │
    ▼
-Step 3: [右 codex] 只读审稿 git diff -> 输出分级问题到 .review/round-1.md
+Step 3: [右 codex] 只读审稿 git diff -> 输出分级问题（随后 ai-review-save 落盘到 .review/round-1.md）
    │     (不喂 agy 的解释废话，防止锚定偏差！)
    ▼
 Step 4: [左 agy] 读 .review/round-1.md -> 逐条核实 -> 修复合理项 / 反驳误判项 -> 复测
@@ -723,11 +723,11 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 
 ##### 模板 B：正式/大改动审稿（落盘到 `.review/`，零复制交接给 `agy`）
 ```text
-请以只读审稿人身份审查当前分支/工作区相对于基准分支的全部改动（自行检查 git status、git diff 及相关上下文文件；除写入审稿报告外，不要修改任何项目代码）。
+请以只读审稿人身份审查当前分支/工作区相对于基准分支的全部改动（自行检查 git status、git diff 及相关上下文文件；全程不得修改、创建或删除任何文件）。
 
 任务目标与验收标准：<简述目标与关键约束>
 
-请将结构化审稿报告写入 .review/round-1.md，包含：
+请把结构化审稿报告直接输出在终端（你处于只读沙箱，不能写文件），包含：
 1. 总体结论（PASS / CHANGES_REQUESTED）
 2. [P0] 必须修复的正确性/安全/数据损坏问题
 3. [P1] 应当修复的边界缺陷、性能隐患或测试缺口
@@ -737,9 +737,11 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 要求：每条问题必须基于你实际读到的代码行号和证据，不臆测未读代码。
 ```
 
+> 输出完后，在任意 shell 窗格（或新终端）运行 `ai-review-save <任务名> 1`，把右侧审稿窗格的输出保存为任务 worktree 下的 `.review/round-1.md`，供 `agy` 读取。`codex-review` 是只读沙箱，无法自己落盘，这一步就是“零复制交接”的落盘动作。
+
 ##### 模板 C：科研计算 / 算法 / 数值实验专项审稿
 ```text
-请只读审查当前 git diff 中的算法与实验代码（不要修改业务代码），报告写入 .review/round-1.md。
+请只读审查当前 git diff 中的算法与实验代码（不要修改任何文件），把报告直接输出在终端（随后用 ai-review-save 落盘到 .review/round-1.md）。
 
 重点核查：
 1. 数学公式、符号、正负号、维度与单位是否与代码实现一致
@@ -751,7 +753,7 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 ```
 
 #### Step 3：左窗格 `agy` 消化审稿并修复（带核验，不盲从）
-你只需在左窗格给 `agy` 发一条极短指令：
+先在 shell 窗格执行 `ai-review-save <任务名> 1`（或对应轮次数字）把审稿输出落盘到 `.review/round-1.md`，然后在左窗格给 `agy` 发一条极短指令：
 
 ```text
 请阅读 .review/round-1.md 中的审稿意见：
@@ -773,7 +775,7 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
   请对照 .review/round-1.md，检查 git diff HEAD~1..HEAD（以及当前未提交改动）：
   1. 逐条确认上一轮的 P0/P1 是否真正解决；
   2. 检查修复本身是否引入了新回归；
-  3. 如有残留问题写入 .review/round-2.md，否则输出 PASS。
+  3. 如有残留问题直接把报告输出在终端（随后用 ai-review-save <任务名> 2 落盘为 .review/round-2.md），否则输出 PASS。
   ```
 - 最终合并前用 `git rebase -i` 或 `git merge --squash` 把多个 `wip:` 整理成一条干净提交即可。
 
@@ -806,11 +808,11 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 
 1. **Mac 端**：安装 `cmux`，装好 `cmux` CLI，配置 `~/.ssh/config`（带 `ControlMaster` 和保活），全局忽略 `.review/`。
 2. **Linux 桌面端**：安装 `Ghostty` 并开启 `desktop-notifications = true`；选 `Zellij` 则放入 `ai-pair.kdl`（审稿窗格用 `codex-review`）+ `zj-task`/`zj-task-done`，选 `tmux` 则直接复用下方服务器配置，同样全局忽略 `.review/`。
-3. **Linux 服务器端**：写入本文 2.3 节的 `~/.tmux.conf`，放入 `codex-review`、`ai-task` / `ai-task-done` 脚本并加执行权限，全局忽略 `.review/`。
+3. **Linux 服务器端**：写入本文 2.3 节的 `~/.tmux.conf`，放入 `codex-review`、`ai-task` / `ai-task-done`、`ai-review-save` 脚本并加执行权限，全局忽略 `.review/`。
 4. **跑通第一个双人闭环**：
    - 开一个测试任务（Mac 用 `cmux-task`，Linux 桌面用 `zj-task` 或 `ai-task`，远程服务器用 `ai-task demo --worktree`）；
    - 左边让 `agy` 做一个小改动并跑 `git add -N .`；
-   - 右边用模板 B 让 `codex` 审稿写入 `.review/round-1.md`；
+   - 右边用模板 B 让 `codex` 审稿并在终端输出，再在 shell 窗格运行 `ai-review-save <任务名> 1` 落盘到 `.review/round-1.md`；
    - 左边让 `agy` 读 `.review/round-1.md` 修复，右边复审通过后合并，并用对应 `*-done` 命令清理 worktree。
 
 跑通这一遍之后，你再同时开 3 个项目或 3 个并行任务，就会非常稳、非常清爽。

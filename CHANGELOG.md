@@ -26,3 +26,10 @@
 ## 5. 杂项
 - 新增 `scripts/`：可直接复制到 `~/.local/bin` 的 `codex-review`、`ai-task`、`ai-task-done`，以及 `tmux.conf`、`ai-pair.kdl`。
 - 补充 MIT LICENSE。
+
+## 6. 只读审稿与 `.review/` 交接的闭环
+- `codex-review` 在只读沙箱中无法自己写 `.review/round-N.md`，新增 `scripts/ai-review-save <task> <round>`：`tmux capture-pane` 抓取审稿窗格输出并保存到任务 worktree 的 `.review/`。
+- 模板 B/C 与多轮复审改为“在终端输出报告”，随后由 `ai-review-save` 落盘，`agy` 仍从 `.review/round-N.md` 读取。
+
+## 7. `ai-task` 在 tmux 内调用
+- 在已有 tmux 会话内运行 `ai-task` 时改用 `tmux switch-client`，避免 `attach` 报 “sessions should be nested with care”；普通终端下仍 `exec tmux attach`。

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# 用法: ai-review-save <task-name> <round>
+# 把 ai-<task> 会话右侧 codex 审稿窗格的输出落盘为任务 worktree 下的 .review/round-<round>.md
+
+if [ $# -lt 2 ]; then
+  echo "用法: ai-review-save <task-name> <round>" >&2
+  exit 1
+fi
+
+TASK_NAME="$1"
+ROUND="$2"
+SESSION_NAME="ai-${TASK_NAME}"
+WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "请在任务仓库或 worktree 内运行" >&2
+  exit 1
+}
+REPO_NAME="$(basename "$REPO_ROOT")"
+TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+[ -d "$TARGET_DIR" ] || TARGET_DIR="$REPO_ROOT"
+
+RIGHT_PANE="$(tmux list-panes -t "${SESSION_NAME}:work" -F '#{pane_id}' 2>/dev/null | sed -n 2p)"
+if [ -z "$RIGHT_PANE" ]; then
+  echo "找不到 tmux 会话 ${SESSION_NAME} 的审稿窗格" >&2
+  exit 1
+fi
+
+mkdir -p "$TARGET_DIR/.review"
+OUT="$TARGET_DIR/.review/round-${ROUND}.md"
+tmux capture-pane -p -t "$RIGHT_PANE" -S -2000 > "$OUT"
+echo "已保存审稿: $OUT"
