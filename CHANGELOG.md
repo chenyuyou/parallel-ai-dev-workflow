@@ -41,3 +41,8 @@
 ## 9. 补全 macOS 终端选型与详细配置
 - 扩写 2.1 节，补齐 `cmux`（共享 `~/.config/ghostty/config` 与远程 `tmux` 通知联动）、`iTerm2`（`tmux -CC` 原生映射远端窗格 + Triggers 提醒 + Profiles 隔离）、`Ghostty`、`WezTerm` 四种方案的对比与配置。
 - 同步更新 `README.md` 工具矩阵与首日检查清单。
+
+## 10. 新增双端配套工具集教程并根治 Linux Mint `tmux` 复制粘贴体验
+- 新增 `macOS-cmux配套工具集安装与实战教程.md` 与 `Linux-Mint配套工具集安装与实战教程.md`（方案 A：`apt` 底座 + 官方最新版），覆盖 `lazygit`、`git-delta`、`uv`、`zoxide`、`fzf`（含 Mint 22 旧版 0.44 避坑）、`ripgrep`、`glow`、`xclip`、`libnotify-bin`、`mosh` 及完整科研演练闭环。
+- 升级 `scripts/tmux.conf`：补齐 `setw -g mode-keys vi`、`set -g set-clipboard on` 与 `MouseDragEnd1Pane` 自动写入 X11 剪贴板（分屏不串竖线、松手即复制，且在无 DISPLAY 的远端 SSH 服务器自动兼容 OSC 52）。
+- 同步更新 `README.md` 顶部导航入口。

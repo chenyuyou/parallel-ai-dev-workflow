@@ -5,6 +5,8 @@
 完整实战文档请直接阅读：👉 **[AI多任务并行工作流指南.md](./AI多任务并行工作流指南.md)**
 
 > 刚接触 tmux / worktree 的新手建议先看：**[从零上手-Ghostty-tmux-AI-Git-worktree.md](./从零上手-Ghostty-tmux-AI-Git-worktree.md)**（按「建文件夹 → tmux → 让 AI 建 Git 仓库 → Git 基础 → worktree」的顺序，含替代命令）。
+> macOS 配套工具安装实战请看：**[macOS-cmux配套工具集安装与实战教程.md](./macOS-cmux配套工具集安装与实战教程.md)**（`cmux` + `lazygit` + `delta` + `uv` + `fzf`/`zoxide`/`rg`/`glow` + SSH/`mosh` 全流程）。
+> Linux Mint 配套工具安装实战请看：**[Linux-Mint配套工具集安装与实战教程.md](./Linux-Mint配套工具集安装与实战教程.md)**（方案 A：`apt` 底座 + 官方最新版二进制/源 + X11 `xclip`/`notify-send` + 本仓库 `scripts/` 全流程）。
 > 互动演示：`extras/tmux-three-layers.html`（浏览器打开，可操作 Session / Window / Pane）。
 
 ---
