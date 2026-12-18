@@ -1,0 +1,22 @@
+layout {
+    default_tab_template {
+        children
+        pane size=1 borderless=true {
+            plugin location="zellij:compact-bar"
+        }
+    }
+
+    tab name="work" focus=true {
+        pane split_direction="vertical" {
+            // 左侧 58%：agy 实施（默认焦点）
+            pane size="58%" name="agy-impl" command="agy" focus=true
+            // 右侧 42%：codex 审稿
+            pane size="42%" name="codex-review" command="codex-review"
+        }
+    }
+
+    // 独立 tab 跑测试 / git diff / 临时 claude
+    tab name="shell" {
+        pane name="shell"
+    }
+}

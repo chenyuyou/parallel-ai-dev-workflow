@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 用法（在主仓库目录下运行）：
+#   ai-task-done <任务名> [--keep-branch]
+
+if [ $# -lt 1 ]; then
+  echo "用法: ai-task-done <task-name> [--keep-branch]"
+  exit 1
+fi
+
+TASK_NAME="$1"
+KEEP_BRANCH="${2:-}"
+SESSION_NAME="ai-${TASK_NAME}"
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+REPO_NAME="$(basename "$REPO_ROOT")"
+WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
+TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+REVIEW_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}-review"
+BRANCH_NAME="task/${TASK_NAME}"
+
+# 1. 先检查 worktree 是否有未提交改动，防止误删
+if [ -d "$TARGET_DIR" ] && [ -n "$(git -C "$TARGET_DIR" status --porcelain)" ]; then
+  echo "错误：${TARGET_DIR} 还有未提交的改动，请先提交或清理后再执行！"
+  exit 1
+fi
+
+# 2. 关闭对应 tmux session
+if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
+  tmux kill-session -t "$SESSION_NAME"
+  echo "已关闭 tmux session: ${SESSION_NAME}"
+fi
+
+# 3. 移除只读审查快照（可能带未跟踪的审稿文件，强制删）与任务 worktree
+if [ -d "$REVIEW_DIR" ]; then
+  git -C "$REPO_ROOT" worktree remove --force "$REVIEW_DIR"
+  echo "已移除审查快照: ${REVIEW_DIR}"
+fi
+if [ -d "$TARGET_DIR" ]; then
+  git -C "$REPO_ROOT" worktree remove "$TARGET_DIR"
+  echo "已移除 worktree: ${TARGET_DIR}"
+fi
+git -C "$REPO_ROOT" worktree prune
+
+# 4. 默认只安全删除已合并的分支（-d，未合并时会拒绝删除）
+if [ "$KEEP_BRANCH" != "--keep-branch" ] && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
+  git -C "$REPO_ROOT" branch -d "$BRANCH_NAME"
+  echo "已删除分支: ${BRANCH_NAME}"
+fi

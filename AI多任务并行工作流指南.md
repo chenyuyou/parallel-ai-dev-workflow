@@ -37,6 +37,8 @@
 
 1. **一任务一目录**：跨项目天然隔离；**同一仓库同时做多个任务，必须使用 `git worktree`**，绝不让两个 `agy` 在同一个目录同时改文件。
 2. **一任务一写一读**：同一任务里，**`agy` 是唯一写入者（Writer），`codex` 是只读审稿人（Reviewer）**。防止两个 Agent 同时修改同一份代码互相覆盖。
+   - “只读”不能只写在 Prompt 里：审稿人必须用**只读沙箱**启动（见 3.3 的 `codex-review` 包装器）。
+   - **冻结边界**：审稿开始到结束期间，写入者必须停手；要么让 `agy` 保持静默（同目录轻量模式），要么 `agy` 提交后继续干、审稿人看 detached 快照（快照模式，见 3.2）。
 3. **用 Git 和文件交接，不用肉眼复制粘贴**：`agy` 改完留工作区改动，`codex` 直接审 `git diff`（并把长审稿意见落盘到 `.review/`），干净、准确、省 token。
 
 ---
@@ -122,7 +124,7 @@ layout {
             // 左侧 58%：agy 实施（默认焦点）
             pane size="58%" name="agy-impl" command="agy" focus=true
             // 右侧 42%：codex 审稿
-            pane size="42%" name="codex-review" command="codex"
+            pane size="42%" name="codex-review" command="codex-review"
         }
     }
 
@@ -149,6 +151,10 @@ layout {
 set -g mouse on
 # 大历史缓冲，方便回看 Agent 长输出
 set -g history-limit 50000
+# 复制模式里按 y 直接把选中内容写入系统剪贴板（X11 需 xclip；Wayland 换 wl-copy）
+# 另外：开启 mouse 后，按住 Shift 拖选才会走终端自己的选区复制
+bind -T copy-mode-vi y send -X copy-pipe-and-cancel "xclip -selection clipboard -i"
+
 # 窗口/窗格编号从 1 开始，更符合键盘布局
 set -g base-index 1
 setw -g pane-base-index 1
@@ -280,7 +286,9 @@ ssh gpu-box 'tmux list-sessions'
 如果你要在一个仓库里同时做「任务 1：重构算法」和「任务 2：修数据解析 Bug」，**绝对不要在同一个目录开两个 `agy`**。正确做法是用 `git worktree` 为每个任务检出独立目录和独立分支（共享同一个 `.git` 对象库，秒级创建，不重复克隆）。
 
 #### 1. 先理清边界：什么时候共享 worktree，什么时候分 worktree？
-- **同一个任务里的 `agy`（写）和 `codex`（审）**：**共享同一个 worktree 目录**，这样 `codex` 才能直接审 `agy` 刚改完的 `git diff`。
+- **同一个任务里的 `agy`（写）和 `codex`（审）**：有两种模式，按任务大小选——
+  - **模式 A：同目录轻量模式**（`ai-task` 默认）。两者共享同一个 worktree，`codex` 直接审工作区的 `git diff`。**前提是进入审稿后 `agy` 必须停手**，直到 `codex` 给出报告；否则 `codex` 读到的是改到一半的中间状态，审稿结论不可复现。
+  - **模式 B：快照审查模式**（大改动 / 长时间迭代推荐）。`agy` 提交一个检查点，`codex` 在独立 detached worktree 里审 `git diff main...HEAD`（固定 commit 的快照）；审稿期间 `agy` 可以继续干下一阶段，互不干扰。命令见 3.2 第 5 步。
 - **同一个仓库里的不同并行任务（任务 1 vs 任务 2）**：**各自独占一个 worktree + 独立分支**，互不干扰。
 
 ```text
@@ -320,6 +328,22 @@ git branch -d task/algo
 git worktree prune                     # 清理残留的无效 worktree 元数据
 ```
 
+**快照审查模式（模式 B）的额外命令：**
+
+```bash
+# agy 在 ~/worktrees/myrepo-algo 提交检查点后，创建只读快照（detached HEAD）
+git -C ~/projects/myrepo worktree add --detach ~/worktrees/myrepo-algo-review task/algo
+
+# 在快照目录里让 codex 审：git diff main...HEAD
+cd ~/worktrees/myrepo-algo-review
+
+# agy 之后又提交了新检查点，刷新快照
+git -C ~/worktrees/myrepo-algo-review checkout --detach task/algo
+
+# 收尾时一起删除
+git -C ~/projects/myrepo worktree remove --force ~/worktrees/myrepo-algo-review
+```
+
 #### 3. 使用 `git worktree` 的 4 个常见坑
 - **同一分支不能被两个 worktree 同时检出**：Git 会直接报错（保护机制），所以每个 worktree 必须开独立分支（例如 `task/<任务名>`）。
 - **主仓库尽量一直停在 `main`（或只读状态）**：不要一边在主仓库直接写代码、一边把 `main` 当作 worktree 合并目标，容易切分支冲突。
@@ -332,6 +356,14 @@ git worktree prune                     # 清理残留的无效 worktree 元数�
 
 #### Linux 服务器版：`ai-task`（启动）与 `ai-task-done`（收尾清理）
 
+0. **`~/.local/bin/codex-review`**（只读审稿包装器，`chmod +x`）：
+
+```bash
+#!/usr/bin/env bash
+# 只读审稿用的 codex 包装器；只读沙箱参数请按你安装的 codex 版本用 `codex --help` 校准
+exec codex -s read-only "$@"
+```
+
 1. **`~/.local/bin/ai-task`**（`chmod +x ~/.local/bin/ai-task`）：
 
 ```bash
@@ -342,7 +374,12 @@ set -euo pipefail
 #   1) 新建独立项目任务（在当前目录直接起 session）：
 #      ai-task <任务名>
 #   2) 基于当前 Git 仓库新建隔离 worktree + 分支并起 session：
-#      ai-task <任务名> --worktree [基准分支，默认当前HEAD]
+#      ai-task <任务名> --worktree [基准分支，默认当前 HEAD]
+#
+# 环境变量：
+#   AI_WT_ROOT        worktree 根目录（默认 ~/worktrees）
+#   AGY_CMD           实施者启动命令（默认 agy）
+#   CODE_REVIEW_CMD   审稿人启动命令（默认 codex-review，见下方只读包装器）
 
 if [ $# -lt 1 ]; then
   echo "用法: ai-task <task-name> [--worktree [base-branch]]"
@@ -354,18 +391,20 @@ USE_WT="${2:-}"
 BASE_REF="${3:-HEAD}"
 SESSION_NAME="ai-${TASK_NAME}"
 TARGET_DIR="$(pwd)"
+WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
+AGY_CMD="${AGY_CMD:-agy}"
+CODE_REVIEW_CMD="${CODE_REVIEW_CMD:-codex-review}"
 
 if [ "$USE_WT" = "--worktree" ]; then
   REPO_ROOT="$(git rev-parse --show-toplevel)"
   REPO_NAME="$(basename "$REPO_ROOT")"
-  WT_ROOT="${HOME}/worktrees"
   mkdir -p "$WT_ROOT"
   TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
   BRANCH_NAME="task/${TASK_NAME}"
 
   if [ ! -d "$TARGET_DIR" ]; then
     git -C "$REPO_ROOT" worktree add -b "$BRANCH_NAME" "$TARGET_DIR" "$BASE_REF"
-    # 如果主仓存在 .env，自动软链接过去（按需增删其他共享只读目录）
+    # 如果主仓存在 .env，自动软链接过去（按需增删其他共享只读文件）
     [ -f "${REPO_ROOT}/.env" ] && ln -sf "${REPO_ROOT}/.env" "${TARGET_DIR}/.env"
   fi
 fi
@@ -376,17 +415,19 @@ if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
 fi
 
 # 创建主窗口：左 58% 跑 agy（实施），右 42% 跑 codex（审稿）
+# 用 #{pane_id} 定位窗格，不依赖用户的 pane-base-index 配置
 tmux new-session -d -s "$SESSION_NAME" -n "work" -c "$TARGET_DIR"
-tmux split-window -h -p 42 -t "${SESSION_NAME}:work" -c "$TARGET_DIR"
+LEFT_PANE="$(tmux list-panes -t "${SESSION_NAME}:work" -F '#{pane_id}' | head -n1)"
+RIGHT_PANE="$(tmux split-window -h -p 42 -t "$LEFT_PANE" -P -F '#{pane_id}' -c "$TARGET_DIR")"
 
-# 在左右窗格分别启动 agy 和 codex（退出后保留 shell，方便排错）
-tmux send-keys -t "${SESSION_NAME}:work.1" "agy" C-m
-tmux send-keys -t "${SESSION_NAME}:work.2" "codex" C-m
+# 审稿人默认用只读包装器启动：Prompt 里的“不要改代码”只是建议，沙箱才是边界
+tmux send-keys -t "$LEFT_PANE" "$AGY_CMD" C-m
+tmux send-keys -t "$RIGHT_PANE" "$CODE_REVIEW_CMD" C-m
 
 # 再开一个独立的 shell 窗口专门跑测试 / git 操作 / 临时 claude
 tmux new-window -t "$SESSION_NAME" -n "shell" -c "$TARGET_DIR"
 tmux select-window -t "${SESSION_NAME}:work"
-tmux select-pane -t "${SESSION_NAME}:work.1"
+tmux select-pane -t "$LEFT_PANE"
 
 exec tmux attach -t "$SESSION_NAME"
 ```
@@ -410,7 +451,9 @@ KEEP_BRANCH="${2:-}"
 SESSION_NAME="ai-${TASK_NAME}"
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 REPO_NAME="$(basename "$REPO_ROOT")"
-TARGET_DIR="${HOME}/worktrees/${REPO_NAME}-${TASK_NAME}"
+WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
+TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+REVIEW_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}-review"
 BRANCH_NAME="task/${TASK_NAME}"
 
 # 1. 先检查 worktree 是否有未提交改动，防止误删
@@ -425,12 +468,16 @@ if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
   echo "已关闭 tmux session: ${SESSION_NAME}"
 fi
 
-# 3. 移除 worktree 并清理元数据
+# 3. 移除只读审查快照（可能带未跟踪的审稿文件，强制删）与任务 worktree
+if [ -d "$REVIEW_DIR" ]; then
+  git -C "$REPO_ROOT" worktree remove --force "$REVIEW_DIR"
+  echo "已移除审查快照: ${REVIEW_DIR}"
+fi
 if [ -d "$TARGET_DIR" ]; then
   git -C "$REPO_ROOT" worktree remove "$TARGET_DIR"
-  git -C "$REPO_ROOT" worktree prune
   echo "已移除 worktree: ${TARGET_DIR}"
 fi
+git -C "$REPO_ROOT" worktree prune
 
 # 4. 默认只安全删除已合并的分支（-d，未合并时会拒绝删除）
 if [ "$KEEP_BRANCH" != "--keep-branch" ] && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
@@ -468,7 +515,7 @@ cmux-task() {
   cmux new-workspace
   # 在当前新工作区进入目标目录启动 agy，并向右分屏启动 codex
   cd "$target_dir"
-  cmux new-split right --command "cd '$target_dir' && codex"
+  cmux new-split right --command "cd '$target_dir' && codex-review"
   agy
 }
 
@@ -528,7 +575,7 @@ zj-task() {
   fi
 
   # 若同名 session 已存在则直接进入，否则按 ai-pair.kdl 布局创建
-  if zellij list-sessions -s 2>/dev/null | grep -qx "$session_name"; then
+  if zellij list-sessions --no-formatting 2>/dev/null | awk '{print $1}' | grep -qx "$session_name"; then
     zellij attach "$session_name"
   else
     (cd "$target_dir" && zellij --session "$session_name" --new-session-with-layout ai-pair)
@@ -584,8 +631,13 @@ zj-task-done() {
 为了避免审稿过程产生的临时文件被误提交进仓库，在 Mac 和 Linux 上都执行一次：
 
 ```bash
-echo ".review/" >> ~/.gitignore_global
-git config --global core.excludesfile ~/.gitignore_global
+# 不要直接覆盖已有的 core.excludesfile：优先追加到已配置的文件，
+# 没配置时使用 Git 默认读取的 XDG ignore 文件
+EXCL="$(git config --global --get core.excludesfile || true)"
+EXCL="${EXCL:-${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore}"
+mkdir -p "$(dirname "$EXCL")"
+grep -qxF '.review/' "$EXCL" 2>/dev/null || echo '.review/' >> "$EXCL"
+echo "已确保 .review/ 被忽略: $EXCL"
 ```
 
 ---
@@ -601,7 +653,7 @@ Step 0: 干净基线 (git status clean 或新 worktree)
 Step 1: [左 agy] 理解需求 -> 写方案/改代码 -> 跑测试自检
    │     (可选：大改动前先让 codex 审一遍方案再动手)
    ▼
-Step 2: 冻结本轮快照 (git add -N . 让新文件也能出现在 git diff 里)
+Step 2: 冻结本轮快照 (agy 停手 + git add -N . 让新文件进入 diff；大改动也可提交后走快照模式)
    │
    ▼
 Step 3: [右 codex] 只读审稿 git diff -> 输出分级问题到 .review/round-1.md
@@ -629,9 +681,18 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
   ```
   （`-N` 即 `--intent-to-add`，不会真正暂存内容，但能让 `git diff` 完整包含所有新建文件！）
 
-#### Step 2：右窗格 `codex` 独立审稿（核心技巧：防锚定）
+#### Step 2：冻结 + 右窗格 `codex` 独立审稿（核心技巧：冻结边界 + 防锚定）
+
+**冻结检查（同目录模式必做）**：进入这一步后不要再给左窗格 `agy` 发任何任务，等 `codex` 输出报告后再继续；如果 `agy` 还在跑长任务，就先等它结束，或改用 3.2 的快照审查模式（`agy` 提交检查点，`codex` 看 detached 快照）。
+
 - **千万不要**把 `agy` 的“我做得很好、我改了 XYZ”的总结直接贴给 `codex`——那会严重锚定审稿人的判断。
-- 直接让 `codex` **独立看代码和 `git diff`**，并明确声明**只读审稿、不直接改业务代码**。
+- 直接让 `codex` **独立看代码和 `git diff`**，并明确声明**只读审稿、不直接改业务代码**。`codex` 本身由 `codex-review` 包装器以只读沙箱启动，Prompt 约束只是第二道保险。
+- 快照模式（模式 B）下，`agy` 提交检查点后：
+  ```bash
+  git -C ~/projects/myrepo worktree add --detach ~/worktrees/myrepo-algo-review task/algo
+  # 在快照目录的 codex 里审 git diff main...HEAD
+  # 刷新：git -C ~/worktrees/myrepo-algo-review checkout --detach task/algo
+  ```
 
 ##### 模板 A：日常快速审稿（小改动直接终端看结果）
 ```text
@@ -695,7 +756,8 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 
 #### Step 4：多轮迭代的增量审稿技巧
 如果改动需要修 2～3 轮：
-- 第 1 轮审稿后，可以在修复前做一个检查点提交（`git commit -am "wip: round 1 before fixes"`），修完后再提交（`git commit -am "wip: fix round 1 review"`）。
+- 第 1 轮审稿后，可以在修复前做一个检查点提交（`git add -A && git commit -m "wip: round 1 before fixes"`），修完后再提交（`git add -A && git commit -m "wip: fix round 1 review"`）。
+  - 注意不要用 `git commit -am`：`git add -N .` 只是 intent-to-add，新建文件的内容不会被 `-a` 提交，必须先 `git add -A`。
 - 第 2 轮审稿时，在右窗格直接对 `codex` 说：
   ```text
   请对照 .review/round-1.md，检查 git diff HEAD~1..HEAD（以及当前未提交改动）：
@@ -719,7 +781,9 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 | :--- | :--- | :--- |
 | 两个任务互相覆盖文件、`git status` 乱成一团 | 在同一目录开了多个 Agent | 同仓多任务一律走 `git worktree add` |
 | `codex` 说“没看到你新建的文件” | 未追踪文件不会出现在 `git diff` 中 | 审稿前跑 `git add -N .`，或提醒 `codex` 先看 `git status` |
-| `codex` 审稿时顺手改了代码，把 `agy` 的现场搞乱 | 未约束审稿人权限 | 审稿 Prompt 显式声明“只读审稿，不修改业务代码”；必要时给 `codex` 设只读 sandbox |
+| `codex` 审稿时顺手改了代码，把 `agy` 的现场搞乱 | 只靠 Prompt 约束，没有技术边界 | 用 3.3 的 `codex-review` 包装器，审稿人一律以只读 sandbox 启动（`codex -s read-only`，按版本校准） |
+| `codex` 审到一半 `agy` 还在改文件，审稿结论没法复现 | 同目录模式下没有真正冻结 | 审稿期间让 `agy` 停手；大改动改用 detached 快照模式审 commit |
+| tmux 里选中的文字复制不到系统 / 选不到 | tmux 开启 mouse 后捕获了鼠标，且 tmux 有自己的复制缓冲 | 按住 Shift 拖选用终端选区；或 `prefix + [` 进复制模式选择后按 `y`（已配置 `copy-pipe` 写 `xclip`，Wayland 换 `wl-copy`） |
 | `.review/round-1.md` 不小心被提交进 Git 历史 | 未忽略临时目录 | 将 `.review/` 写入 `~/.gitignore_global` |
 | SSH 断网后服务器上跑了一半的 `agy` 被杀掉 | 没进 `tmux` 直接在裸 SSH 里跑 | 养成习惯：任何远程工作先 `tmux attach` / `ai-task` 再干活 |
 | 远程 `tmux` 里的完成通知没在本地弹出来 | 未开启透传或 `tmux` 版本低于 3.2 | 升级 `tmux >= 3.2`，确认 `.tmux.conf` 有 `set -g allow-passthrough on`，Linux 桌面 `Ghostty` 开启 `desktop-notifications = true` |
@@ -731,8 +795,8 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 ## 六、第一天上手检查清单
 
 1. **Mac 端**：安装 `cmux`，装好 `cmux` CLI，配置 `~/.ssh/config`（带 `ControlMaster` 和保活），全局忽略 `.review/`。
-2. **Linux 桌面端**：安装 `Ghostty` 并开启 `desktop-notifications = true`；选 `Zellij` 则放入 `ai-pair.kdl` + `zj-task`/`zj-task-done`，选 `tmux` 则直接复用下方服务器配置，同样全局忽略 `.review/`。
-3. **Linux 服务器端**：写入本文 2.3 节的 `~/.tmux.conf`，放入 `ai-task` / `ai-task-done` 脚本并加执行权限，全局忽略 `.review/`。
+2. **Linux 桌面端**：安装 `Ghostty` 并开启 `desktop-notifications = true`；选 `Zellij` 则放入 `ai-pair.kdl`（审稿窗格用 `codex-review`）+ `zj-task`/`zj-task-done`，选 `tmux` 则直接复用下方服务器配置，同样全局忽略 `.review/`。
+3. **Linux 服务器端**：写入本文 2.3 节的 `~/.tmux.conf`，放入 `codex-review`、`ai-task` / `ai-task-done` 脚本并加执行权限，全局忽略 `.review/`。
 4. **跑通第一个双人闭环**：
    - 开一个测试任务（Mac 用 `cmux-task`，Linux 桌面用 `zj-task` 或 `ai-task`，远程服务器用 `ai-task demo --worktree`）；
    - 左边让 `agy` 做一个小改动并跑 `git add -N .`；

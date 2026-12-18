@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 用法：
+#   1) 新建独立项目任务（在当前目录直接起 session）：
+#      ai-task <任务名>
+#   2) 基于当前 Git 仓库新建隔离 worktree + 分支并起 session：
+#      ai-task <任务名> --worktree [基准分支，默认当前 HEAD]
+#
+# 环境变量：
+#   AI_WT_ROOT        worktree 根目录（默认 ~/worktrees）
+#   AGY_CMD           实施者启动命令（默认 agy）
+#   CODE_REVIEW_CMD   审稿人启动命令（默认 codex-review，见下方只读包装器）
+
+if [ $# -lt 1 ]; then
+  echo "用法: ai-task <task-name> [--worktree [base-branch]]"
+  exit 1
+fi
+
+TASK_NAME="$1"
+USE_WT="${2:-}"
+BASE_REF="${3:-HEAD}"
+SESSION_NAME="ai-${TASK_NAME}"
+TARGET_DIR="$(pwd)"
+WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
+AGY_CMD="${AGY_CMD:-agy}"
+CODE_REVIEW_CMD="${CODE_REVIEW_CMD:-codex-review}"
+
+if [ "$USE_WT" = "--worktree" ]; then
+  REPO_ROOT="$(git rev-parse --show-toplevel)"
+  REPO_NAME="$(basename "$REPO_ROOT")"
+  mkdir -p "$WT_ROOT"
+  TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+  BRANCH_NAME="task/${TASK_NAME}"
+
+  if [ ! -d "$TARGET_DIR" ]; then
+    git -C "$REPO_ROOT" worktree add -b "$BRANCH_NAME" "$TARGET_DIR" "$BASE_REF"
+    # 如果主仓存在 .env，自动软链接过去（按需增删其他共享只读文件）
+    [ -f "${REPO_ROOT}/.env" ] && ln -sf "${REPO_ROOT}/.env" "${TARGET_DIR}/.env"
+  fi
+fi
+
+if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
+  echo "Session ${SESSION_NAME} 已存在，直接进入..."
+  exec tmux attach -t "$SESSION_NAME"
+fi
+
+# 创建主窗口：左 58% 跑 agy（实施），右 42% 跑 codex（审稿）
+# 用 #{pane_id} 定位窗格，不依赖用户的 pane-base-index 配置
+tmux new-session -d -s "$SESSION_NAME" -n "work" -c "$TARGET_DIR"
+LEFT_PANE="$(tmux list-panes -t "${SESSION_NAME}:work" -F '#{pane_id}' | head -n1)"
+RIGHT_PANE="$(tmux split-window -h -p 42 -t "$LEFT_PANE" -P -F '#{pane_id}' -c "$TARGET_DIR")"
+
+# 审稿人默认用只读包装器启动：Prompt 里的“不要改代码”只是建议，沙箱才是边界
+tmux send-keys -t "$LEFT_PANE" "$AGY_CMD" C-m
+tmux send-keys -t "$RIGHT_PANE" "$CODE_REVIEW_CMD" C-m
+
+# 再开一个独立的 shell 窗口专门跑测试 / git 操作 / 临时 claude
+tmux new-window -t "$SESSION_NAME" -n "shell" -c "$TARGET_DIR"
+tmux select-window -t "${SESSION_NAME}:work"
+tmux select-pane -t "$LEFT_PANE"
+
+exec tmux attach -t "$SESSION_NAME"

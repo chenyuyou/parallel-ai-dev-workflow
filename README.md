@@ -37,3 +37,17 @@
   - 5 步协作闭环、3 套可直接复制的审稿 Prompt 模板、核验修复与增量复审
 - [五、高频踩坑与排错速查](./AI多任务并行工作流指南.md#五高频踩坑与排错速查)
 - [六、第一天上手检查清单](./AI多任务并行工作流指南.md#六第一天上手检查清单)
+
+---
+
+## 本地优化版说明
+
+本目录是基于上游 `chenyuyou/parallel-ai-dev-workflow`（main，2026-12-18 拉取）的本地修订版，改动见 [CHANGELOG.md](./CHANGELOG.md)：
+
+- 明确审稿期的**冻结边界**，并补充 detached 快照审查模式（大改动推荐）；
+- 审稿人 `codex` 用 `scripts/codex-review` 以**只读 sandbox** 启动，不再只靠 Prompt；
+- 修正 `ai-task` 对 tmux `pane-base-index` 的隐式依赖（改用 `#{pane_id}`）；
+- 修正 `.review/` 全局忽略可能覆盖已有 `core.excludesfile` 的问题；
+- 修正多轮迭代里 `git commit -am` 漏掉 `git add -N` 新文件的坑；
+- `ai-task-done` 一并清理审查快照 worktree；Zellij 会话检测兼容带后缀的输出；
+- `scripts/` 目录提供可直接复制到 `~/.local/bin` 的脚本与配置。

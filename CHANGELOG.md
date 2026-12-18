@@ -1,0 +1,28 @@
+# 本地优化说明（相对上游 main）
+
+## 1. 审稿冻结边界（核心修订）
+- 原文 Step 2 写“冻结本轮快照”，实际只执行了 `git add -N .`，并没有冻结任何东西：`agy` 继续运行/编辑时，`codex` 审到的是中间状态，审稿结论不可复现。
+- 修订：在“三条铁律”和 Step 2 明确两种模式——
+  - **同目录轻量模式**：审稿开始到结束，`agy` 必须停手；
+  - **快照审查模式**：`agy` 提交检查点，`codex` 在 detached worktree 中审 `git diff main...HEAD`，审稿期间 `agy` 可继续推进。
+- 3.2 增加快照模式完整命令；`ai-task-done` 一并清理 `<repo>-<task>-review` 快照目录。
+
+## 2. 审稿人只读沙箱
+- 新增 `scripts/codex-review`：`exec codex -s read-only "$@"`，作为审稿人的默认启动命令。
+- `ai-task`、Zellij 布局 `ai-pair.kdl`、`cmux-task` 统一改用它；Prompt 里的“不要改代码”降级为第二道保险。
+- 参数请以 `codex --help` 为准（不同版本可能不同）。
+
+## 3. 脚本健壮性
+- `ai-task` 改用 `tmux split-window -P -F '#{pane_id}'` 获取窗格 id，不再假设 `pane-base-index 1`。
+- 支持环境变量 `AI_WT_ROOT`、`AGY_CMD`、`CODE_REVIEW_CMD` 覆盖默认值。
+- `zj-task` 会话存在性检测改为对 `zellij list-sessions --no-formatting` 取首列比较，避免 `-s` 输出带状态后缀导致匹配失败。
+- `ai-task-done` 清理流程补充 review worktree 与 `worktree prune`。
+
+## 4. Git 使用细节
+- `.review/` 全局忽略：不再无条件覆盖已有的 `core.excludesfile`；未配置时写入 Git 默认读取的 `~/.config/git/ignore`，并做幂等追加。
+- Step 4 多轮迭代：`git commit -am` 改为 `git add -A && git commit -m`，避免 `git add -N`（intent-to-add）的新文件内容漏提交。
+- 排错表新增“审稿中途 agy 还在改”“tmux 复制选不中/剪贴板不通”条目。
+
+## 5. 杂项
+- 新增 `scripts/`：可直接复制到 `~/.local/bin` 的 `codex-review`、`ai-task`、`ai-task-done`，以及 `tmux.conf`、`ai-pair.kdl`。
+- 补充 MIT LICENSE。

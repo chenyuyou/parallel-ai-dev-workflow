@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# 只读审稿用的 codex 包装器；只读沙箱参数请按你安装的 codex 版本用 `codex --help` 校准
+exec codex -s read-only "$@"
