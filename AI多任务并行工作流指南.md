@@ -45,27 +45,104 @@
 
 ## 二、平台环境搭建与最小可用配置
 
-### 2.1 macOS 本地：`cmux` 安装与上手
+### 2.1 macOS 本地终端选型与详细配置（`cmux` 主力｜`iTerm2` / `Ghostty` / `WezTerm` 备选）
 
-`cmux` 是基于 Ghostty 渲染引擎（`libghostty`）的开源原生 macOS 终端，专为并行监督多个 CLI Agent 设计（支持任意 CLI：`agy`、`codex`、`claude`）。
+macOS 上适合多 Agent（`agy`、`codex`、`claude`）+ SSH 远程服务器的终端主要有四款，先看选型对照：
+
+| 工具 | 定位 | 最适合你的场景 | 与本工作流的配合 |
+| :--- | :--- | :--- | :--- |
+| **`cmux`**（**首选**） | 基于 `libghostty` 的原生多 Agent 控制台 | **本地科研/开发多任务并行 + 兼顾 SSH 连服务器** | 左侧栏统一管本地任务和远程 `tmux` 会话，通知环 + `Cmd+Shift+U` 告别盲切 |
+| **`iTerm2`**（**重度 SSH 备选**） | macOS 最成熟的全功能终端 | **重度在 Linux 服务器 `tmux` 里干活，不想背 `tmux` 快捷键** | `tmux -CC` 把远端 `tmux` 映射成 Mac 原生 Tab/分屏；Triggers 关键字弹窗提醒 |
+| **`Ghostty`**（**极简备选**） | 原生 Metal GPU 极速终端 | 偏好零侧边栏极简界面、想和 Linux 桌面共享同一套配置 | 共用 `~/.config/ghostty/config`，原生 `Shift+Enter` 多行输入，可套 `Zellij`/`tmux` |
+| **`WezTerm`**（**代码控备选**） | Rust + Lua 脚本化终端与复用器 | 喜欢用代码把工作区布局写进 dotfiles、跨 Mac/Linux 同步 | 用 `~/.wezterm.lua` 自定义一键双栏布局 |
+
+> **一句话决策（本地科研 + SSH 远程 + 多 Agent）**：主力直接装 **`cmux`**；只有当你发现自己 80% 时间都在远程 Linux `tmux` 窗格里切来切去、且不想记 `Ctrl-b` 时，再额外备一个 **`iTerm2`** 跑 `tmux -CC`。
+
+---
+
+#### 路线 A（主力首选）：`cmux` 完整安装与配置
+
+1. **安装与启用 CLI**：
+   ```bash
+   brew tap manaflow-ai/cmux
+   brew install --cask cmux
+   ```
+   打开 `cmux` 后，按 `⌘⇧P`（Command Palette）运行 **`Shell Command: Install 'cmux' in PATH`**，即可在任意终端里调用 `cmux` CLI。
+
+2. **共享底层渲染配置（`~/.config/ghostty/config`）**：
+   `cmux` 直接读取本机的 Ghostty 配置文件（同时也能和你 Linux 桌面的 `Ghostty` 共用一份配置）：
+   ```ini
+   # ~/.config/ghostty/config
+   font-family = "JetBrainsMono Nerd Font"
+   font-size = 13
+   window-padding-x = 8
+   window-padding-y = 8
+   confirm-close-surface = false
+
+   # 允许 OSC 9 / OSC 777 触发通知（兼容本地 CLI 与远端 tmux allow-passthrough）
+   desktop-notifications = true
+
+   # 让 Option 键在终端里作为 Alt（方便命令行 Option+B/F 跳转单词）
+   macos-option-as-alt = true
+   ```
+
+3. **核心工作流用法（本地课题 + 远程实验统一收口）**：
+   - **左侧垂直栏**：每个科研课题或独立任务建一个 Workspace（自动显示目录、Git 分支、监听端口与最新提醒摘要）。
+     - 本地课题：用本文 3.3 节的 `cmux-task <name> --worktree` 一键开左 `agy` + 右 `codex`。
+     - 远程服务器：单独建一个 Workspace 跑 `ssh -t gpu-box 'tmux attach -t ai-xxx'`；远端 `tmux` 配好 `allow-passthrough on` 后，服务器上的 `notify_local` 会直接点亮 Mac 端 `cmux` 的提醒环。
+   - **高频快捷键与 CLI**：
+     - **`⌘⇧U`（`Cmd+Shift+U`）**：一键跳到下一个有新通知 / 等待授权确认的窗格（核心防盲切快捷键）。
+     - 常用 CLI（适合嵌入脚本或 Agent 钩子）：
+       ```bash
+       cmux new-workspace
+       cmux new-split right
+       cmux new-split down --command "codex-review"
+       cmux notify --title "任务完成" --body "agy 已完成本轮修改，可交给 codex 审稿"
+       ```
+   - **加分项**：自带内置浏览器窗格，写网页可视化、看本地文档/图表服务（如 Jupyter/Streamlit/本地预览）时无需切出终端，也能给 Agent 直接自测。
+
+---
+
+#### 路线 B（重度 SSH 连 Linux `tmux` 备选）：`iTerm2` + `tmux -CC`
 
 ```bash
-brew tap manaflow-ai/cmux
-brew install --cask cmux
+brew install --cask iterm2
 ```
 
-打开 `cmux` 后：
-1. 按 `⌘⇧P` 打开命令面板，运行 **`Shell Command: Install 'cmux' in PATH`**，即可在终端里使用 `cmux` CLI。
-2. 核心用法：
-   - 左侧垂直栏：**一个并行任务 = 一个 Workspace**（自动展示目录、Git 分支、状态与未读提醒）。
-   - **`⌘⇧U`（`Cmd+Shift+U`）**：一键跳到下一个有新通知/等待你确认的窗格（告别挨个 Tab 盲翻）。
-   - 常用 CLI（可用于自动化脚本）：
-     ```bash
-     cmux new-workspace
-     cmux new-split right
-     cmux new-split down --command "codex"
-     cmux notify --title "任务完成" --body "agy 已完成本轮修改，可交给 codex 审稿"
-     ```
+1. **杀手锏：`tmux -CC`（Control Mode）**
+   连远程 Linux 服务器时，不用普通 `tmux attach`，改用：
+   ```bash
+   ssh -t gpu-box 'tmux -CC new -A -s ai-demo'
+   ```
+   - 远端服务器的 `tmux` 窗口和分屏会**直接映射成 macOS 原生 Tab 和原生分屏**；
+   - 直接用 Mac 原生 `⌘D`（左右分屏）、`⌘⇧D`（上下分屏）、`⌘T`（新建远端窗口）、鼠标滚轮和 `⌘C` 复制，**完全不用背 `Ctrl-b` 和 copy-mode**；
+   - 合盖断网或关闭 iTerm2，远端 `tmux` 里的 `agy` / `codex` / 训练脚本照常运行，重连后原样恢复全部原生窗格。
+   - *(小建议：在 iTerm2 `Settings → General → tmux` 里勾选 “Open tmux windows as tabs in existing window”，避免每次连上来弹一堆独立窗口。)*
+
+2. **AI 专属提效设置**：
+   - **Triggers 自动提醒**：`Settings → Profiles → Advanced → Triggers → Edit`，添加正则（例如 `Approval needed|CHANGES_REQUESTED|PASS|WAITING`），Action 选 `Post Notification`，即使某些 CLI 不支持 OSC 也能在后台弹出 macOS 系统通知。
+   - **Profiles 视觉隔离**：为 `gpu-box` 建一个独立 Profile（加右上角 Badge 如 `GPU-SERVER` 或微调背景色），一眼区分本地与远端，防止误删本地/远端文件。
+
+---
+
+#### 路线 C（极简轻量 / 与 Linux 桌面 100% 同手感）：`Ghostty`
+
+```bash
+brew install --cask ghostty
+```
+
+- 直接复用上面的 `~/.config/ghostty/config`；原生支持 `Shift+Enter` 多行输入（给 `agy`/`codex`/`claude` 写结构化长 Prompt 非常顺手），原生支持桌面通知与极速 Metal 分屏（`⌘D` / `⌘⇧D`）。
+- 如果想要更强的会话恢复或声明式双栏布局，可以直接在 Mac 版 `Ghostty` 里装本地 `Zellij` 或 `tmux`，完全复用本文的 `ai-pair.kdl` / `zj-task` 或 `ai-task`。
+
+---
+
+#### 路线 D（Lua 代码化配置）：`WezTerm`
+
+```bash
+brew install --cask wezterm
+```
+
+- 全部配置与快捷键写在 `~/.wezterm.lua`，适合习惯把分屏布局、SSH 域和主题全部写成代码并跨 macOS / Linux 同步的用户。
 
 ---
 
@@ -806,7 +883,7 @@ Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提�
 
 ## 六、第一天上手检查清单
 
-1. **Mac 端**：安装 `cmux`，装好 `cmux` CLI，配置 `~/.ssh/config`（带 `ControlMaster` 和保活），全局忽略 `.review/`。
+1. **Mac 端**：首选安装 `cmux`（按 2.1 节开启 `cmux` CLI 并写好共享的 `~/.config/ghostty/config`；重度 SSH 党可备 `iTerm2` 用 `tmux -CC`），配置 `~/.ssh/config`（带 `ControlMaster` 和保活），全局忽略 `.review/`。
 2. **Linux 桌面端**：安装 `Ghostty` 并开启 `desktop-notifications = true`；选 `Zellij` 则放入 `ai-pair.kdl`（审稿窗格用 `codex-review`）+ `zj-task`/`zj-task-done`，选 `tmux` 则直接复用下方服务器配置，同样全局忽略 `.review/`。
 3. **Linux 服务器端**：写入本文 2.3 节的 `~/.tmux.conf`，放入 `codex-review`、`ai-task` / `ai-task-done`、`ai-review-save` 脚本并加执行权限，全局忽略 `.review/`。
 4. **跑通第一个双人闭环**：

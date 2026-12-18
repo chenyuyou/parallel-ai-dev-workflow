@@ -23,7 +23,7 @@
 
 | 环境 | 推荐组合 | 核心优势 |
 | :--- | :--- | :--- |
-| **macOS 本地** | **`cmux`** + `git worktree` | 原生 Metal 渲染、侧边栏任务总览、通知环 + `Cmd+Shift+U` 一键跳待处理窗格 |
+| **macOS 本地** | **`cmux`**（首选） / `iTerm2`（`tmux -CC`） / `Ghostty` + `git worktree` | 原生 Metal 渲染、侧边栏任务总览、通知环 + `Cmd+Shift+U` 一键跳待处理窗格（重度 SSH 可选 `iTerm2` 原生映射远端 `tmux`） |
 | **Linux 桌面** | **`Ghostty`** + **`Zellij`**（或 `tmux`）+ `git worktree` | GPU 加速终端 + 原生桌面通知 + KDL 声明式双栏布局（`ai-pair.kdl`） |
 | **Linux 服务器** | **`tmux`** + `git worktree` | SSH 断线/合盖不丢任务、`allow-passthrough` 透传提醒回本地、支持 AI 模型非阻塞投递与巡检 |
 
@@ -33,7 +33,7 @@
 
 - [一、总体架构与三条铁律](./AI多任务并行工作流指南.md#一总体架构与三条铁律)
 - [二、平台环境搭建与最小可用配置](./AI多任务并行工作流指南.md#二平台环境搭建与最小可用配置)
-  - macOS `cmux` / Linux 桌面 `Ghostty + Zellij` / Linux 服务器 `tmux` / SSH 保活与 AI 远程巡检
+  - macOS（`cmux` / `iTerm2 tmux -CC` / `Ghostty` / `WezTerm`） / Linux 桌面 `Ghostty + Zellij` / Linux 服务器 `tmux` / SSH 保活与 AI 远程巡检
 - [三、如何多个项目 / 多个任务同时进行](./AI多任务并行工作流指南.md#三如何多个项目--多个任务同时进行)
   - 跨项目统一控制面、`git worktree` 完整生命周期、三端一键启停脚本（`cmux-task`、`zj-task`、`ai-task` 及 `*-done`）
 - [四、核心 SOP：`agy` 实施 + `codex` 审稿闭环](./AI多任务并行工作流指南.md#四核心-sop如何用-agy-实施--codex-审稿同一个任务)

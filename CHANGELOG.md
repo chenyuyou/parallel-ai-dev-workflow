@@ -37,3 +37,7 @@
 ## 8. 新增新手教程与互动演示
 - 新增 `从零上手-Ghostty-tmux-AI-Git-worktree.md`：修正学习顺序（先文件夹 → tmux → 让 AI `git init`，再 Git 基础，最后 worktree），含每一步讲解、通俗 worktree 比喻与替代命令。
 - 新增 `extras/tmux-three-layers.html`：Chrome 可交互的 Session / Window / Pane 演示页。
+
+## 9. 补全 macOS 终端选型与详细配置
+- 扩写 2.1 节，补齐 `cmux`（共享 `~/.config/ghostty/config` 与远程 `tmux` 通知联动）、`iTerm2`（`tmux -CC` 原生映射远端窗格 + Triggers 提醒 + Profiles 隔离）、`Ghostty`、`WezTerm` 四种方案的对比与配置。
+- 同步更新 `README.md` 工具矩阵与首日检查清单。
