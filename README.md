@@ -4,6 +4,9 @@
 
 完整实战文档请直接阅读：👉 **[AI多任务并行工作流指南.md](./AI多任务并行工作流指南.md)**
 
+> 刚接触 tmux / worktree 的新手建议先看：**[从零上手-Ghostty-tmux-AI-Git-worktree.md](./从零上手-Ghostty-tmux-AI-Git-worktree.md)**（按「建文件夹 → tmux → 让 AI 建 Git 仓库 → Git 基础 → worktree」的顺序，含替代命令）。
+> 互动演示：`extras/tmux-three-layers.html`（浏览器打开，可操作 Session / Window / Pane）。
+
 ---
 
 ## 核心定位

@@ -33,3 +33,7 @@
 
 ## 7. `ai-task` 在 tmux 内调用
 - 在已有 tmux 会话内运行 `ai-task` 时改用 `tmux switch-client`，避免 `attach` 报 “sessions should be nested with care”；普通终端下仍 `exec tmux attach`。
+
+## 8. 新增新手教程与互动演示
+- 新增 `从零上手-Ghostty-tmux-AI-Git-worktree.md`：修正学习顺序（先文件夹 → tmux → 让 AI `git init`，再 Git 基础，最后 worktree），含每一步讲解、通俗 worktree 比喻与替代命令。
+- 新增 `extras/tmux-three-layers.html`：Chrome 可交互的 Session / Window / Pane 演示页。
