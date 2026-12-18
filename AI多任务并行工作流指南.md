@@ -1,0 +1,742 @@
+# 多任务并行 AI 开发工作流指南（Mac + Linux 桌面 + Linux 服务器｜`agy` 实施 + `codex` 审稿）
+
+> 本文档面向 **macOS 本地 + Linux 桌面工作站 + Linux 远程服务器** 混合开发场景，核心解决两个问题：
+> 1. **如何稳定、清晰地同时推进多个项目或多个并行任务**（不混乱、不互踩文件、断线不丢进度、少“盲切”）。
+> 2. **如何让 `agy` 实施与 `codex` 审稿高效协作同一个任务**（职责清晰、低摩擦交接、防锚定偏差、可复现收尾）。
+
+---
+
+## 一、总体架构与三条铁律
+
+### 1.1 分平台最优工具拓扑
+
+不必强求三端用同一套表层工具，按平台优势各取最优：
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 控制台 A：macOS 本地 ── cmux（原生多 Agent 控制台 + 通知环 Cmd+Shift+U）  │
+│  ├─ Workspace 1：本地项目 / worktree（左 agy ｜ 右 codex）                │
+│  └─ Workspace 2：SSH -> Linux 服务器（attach 到 tmux session）            │
+├─────────────────────────────────────────────────────────────────────────┤
+│ 控制台 B：Linux 桌面 ── Ghostty + Zellij（顺手布局）或 tmux（统一手感）    │
+│  ├─ Tab / Session 1：本地项目 / worktree（左 agy ｜ 右 codex）            │
+│  └─ Tab / Session 2：SSH -> Linux 服务器（OSC 通知穿透触发桌面横幅）      │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │ SSH（本地交互 / AI 模型远程执行）
+                                     ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Linux 远程服务器（持久执行底座）：tmux + git worktree                      │
+│  ├─ tmux session: ai-feat1     (worktree 1 ｜ 左 agy ｜ 右 codex)        │
+│  ├─ tmux session: ai-fix2      (worktree 2 ｜ 左 agy ｜ 右 codex)        │
+│  └─ tmux session: exp-gpu-run  (后台长跑实验 / AI 模型非阻塞投递)          │
+│     ↑ 断网/合盖/重启本地终端都不中断；allow-passthrough 透传提醒回桌面     │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.2 三条核心铁律
+
+1. **一任务一目录**：跨项目天然隔离；**同一仓库同时做多个任务，必须使用 `git worktree`**，绝不让两个 `agy` 在同一个目录同时改文件。
+2. **一任务一写一读**：同一任务里，**`agy` 是唯一写入者（Writer），`codex` 是只读审稿人（Reviewer）**。防止两个 Agent 同时修改同一份代码互相覆盖。
+3. **用 Git 和文件交接，不用肉眼复制粘贴**：`agy` 改完留工作区改动，`codex` 直接审 `git diff`（并把长审稿意见落盘到 `.review/`），干净、准确、省 token。
+
+---
+
+## 二、平台环境搭建与最小可用配置
+
+### 2.1 macOS 本地：`cmux` 安装与上手
+
+`cmux` 是基于 Ghostty 渲染引擎（`libghostty`）的开源原生 macOS 终端，专为并行监督多个 CLI Agent 设计（支持任意 CLI：`agy`、`codex`、`claude`）。
+
+```bash
+brew tap manaflow-ai/cmux
+brew install --cask cmux
+```
+
+打开 `cmux` 后：
+1. 按 `⌘⇧P` 打开命令面板，运行 **`Shell Command: Install 'cmux' in PATH`**，即可在终端里使用 `cmux` CLI。
+2. 核心用法：
+   - 左侧垂直栏：**一个并行任务 = 一个 Workspace**（自动展示目录、Git 分支、状态与未读提醒）。
+   - **`⌘⇧U`（`Cmd+Shift+U`）**：一键跳到下一个有新通知/等待你确认的窗格（告别挨个 Tab 盲翻）。
+   - 常用 CLI（可用于自动化脚本）：
+     ```bash
+     cmux new-workspace
+     cmux new-split right
+     cmux new-split down --command "codex"
+     cmux notify --title "任务完成" --body "agy 已完成本轮修改，可交给 codex 审稿"
+     ```
+
+---
+
+### 2.2 Linux 本地桌面：`Ghostty` + `Zellij`（或 `tmux`）
+
+Linux 桌面没有 `cmux`，最优替代是 **底层同源的 GPU 终端 `Ghostty`**，配合两种复用层路线二选一：
+- **路线 A（现代顺手、不想背老快捷键）**：`Ghostty` + **`Zellij`**（声明式 KDL 布局模板、开箱会话自动复活、底部快捷键提示）。
+- **路线 B（和 Linux 服务器肌肉记忆完全一致）**：`Ghostty` + **`tmux`**（直接复用下面 2.3 节的 `.tmux.conf` 和 3.3 节的 `ai-task` 脚本）。
+- *(可选图形化补充：如果你偏好点鼠标看多分支可视化 Diff 审稿，Linux 桌面可额外安装 **Paradev（原 Superset）**。)*
+
+#### 1. 安装 `Ghostty` 并开启桌面通知
+
+```bash
+# Arch Linux
+sudo pacman -S ghostty
+
+# Ubuntu / Debian（推荐 Flatpak，或使用社区 deb 安装脚本）
+flatpak install flathub com.mitchellh.ghostty
+```
+
+写入 `~/.config/ghostty/config`：
+
+```ini
+font-family = "JetBrainsMono Nerd Font"
+font-size = 13
+window-padding-x = 8
+window-padding-y = 8
+confirm-close-surface = false
+
+# 关键：允许终端 OSC 9 / OSC 777 触发 Linux 原生桌面横幅（GNOME / KDE / dunst / mako）
+desktop-notifications = true
+```
+
+验证桌面通知是否打通（运行后应弹出系统通知横幅）：
+```bash
+printf '\033]9;Ghostty 通知测试成功\033\\'
+```
+
+> 本地长任务或脚本结束时，既可以直接发上面的 OSC 9，也可以直接用 `notify-send "任务完成" "agy 已完成修改，待 codex 审稿"`（需安装 `libnotify-bin` / `libnotify`）。
+
+#### 2. 如果选 `Zellij`：一键「左 `agy` ｜ 右 `codex`」KDL 布局模板
+
+安装 `Zellij`（Arch: `sudo pacman -S zellij`；Ubuntu 可用 `cargo install --locked zellij` 或从 GitHub Releases 下单二进制放入 `~/.local/bin/`），然后新建布局文件 `~/.config/zellij/layouts/ai-pair.kdl`：
+
+```kdl
+layout {
+    default_tab_template {
+        children
+        pane size=1 borderless=true {
+            plugin location="zellij:compact-bar"
+        }
+    }
+
+    tab name="work" focus=true {
+        pane split_direction="vertical" {
+            // 左侧 58%：agy 实施（默认焦点）
+            pane size="58%" name="agy-impl" command="agy" focus=true
+            // 右侧 42%：codex 审稿
+            pane size="42%" name="codex-review" command="codex"
+        }
+    }
+
+    // 独立 tab 跑测试 / git diff / 临时 claude
+    tab name="shell" {
+        pane name="shell"
+    }
+}
+```
+
+使用方式：
+- 在任意项目目录执行 `zellij --new-session-with-layout ai-pair --session ai-demo` 即可拉起整套双栏工作区。
+- 常用键位：`Ctrl+p`（窗格操作）、`Ctrl+t`（Tab 操作）、`Ctrl+o`（Session 管理与脱离）、**`Ctrl+g`（切换 Locked 模式——当 `agy` / `codex` / `nvim` 快捷键和 Zellij 冲突时按一下即可把所有按键透传给内部程序）**。
+
+---
+
+### 2.3 Linux 服务器：`tmux` 极简顺手配置
+
+将以下配置保存到 Linux 服务器的 `~/.tmux.conf`（需 `tmux >= 3.2`，可用 `tmux -V` 检查）：
+
+```tmux
+# ========= 基础手感 =========
+# 鼠标支持（滚轮翻历史、点击切窗格、拖拽调边框）
+set -g mouse on
+# 大历史缓冲，方便回看 Agent 长输出
+set -g history-limit 50000
+# 窗口/窗格编号从 1 开始，更符合键盘布局
+set -g base-index 1
+setw -g pane-base-index 1
+set -g renumber-windows on
+# 真彩色支持（保证 agy / codex / claude TUI 正常渲染）
+set -g default-terminal "tmux-256color"
+set -ag terminal-overrides ",xterm-256color:RGB,xterm-ghostty:RGB"
+# 消除 Esc 延迟
+set -sg escape-time 10
+
+# ========= 顺手快捷键 =========
+# 可选：如果嫌 Ctrl-b 难按，取消下面三行注释改为 Ctrl-a
+# unbind C-b
+# set -g prefix C-a
+# bind C-a send-prefix
+
+# 用 | 和 - 直观分屏，并继承当前目录
+bind | split-window -h -c "#{pane_current_path}"
+bind - split-window -v -c "#{pane_current_path}"
+# 新建窗口继承当前目录
+bind c new-window -c "#{pane_current_path}"
+# 快速重载配置
+bind r source-file ~/.tmux.conf \; display-message "tmux config reloaded"
+
+# ========= 多任务通知透传（关键） =========
+# 允许远端 CLI 的 OSC 通知穿透 tmux 到 Mac 的 cmux / Ghostty
+set -g allow-passthrough on
+set -ga update-environment TERM_PROGRAM
+# 监控后台窗口动静，在状态栏提示
+setw -g monitor-activity on
+set -g visual-activity off
+
+# ========= 简洁状态栏 =========
+set -g status-interval 5
+set -g status-left-length 40
+set -g status-left "[#S] "
+set -g status-right "%m-%d %H:%M"
+```
+
+生效方式：
+```bash
+tmux source-file ~/.tmux.conf
+```
+
+#### 从 Linux 服务器的 tmux 内主动向本地桌面（Mac `cmux` / Linux `Ghostty`）发提醒
+
+把下面函数加到 Linux 服务器的 `~/.bashrc` 或 `~/.zshrc` 中，任何长命令/脚本跑完后调用 `notify_local "任务名" "已完成"`，就会穿透 SSH + tmux 直接点亮 Mac `cmux` 的提醒环或弹出 Linux `Ghostty` 桌面通知：
+
+```bash
+notify_local() {
+  local title="${1:-Linux Server}"
+  local body="${2:-Task finished}"
+  if [ -n "$TMUX" ]; then
+    local pane_tty
+    pane_tty=$(tmux display-message -p '#{pane_tty}')
+    printf '\ePtmux;\e\e]777;notify;%s;%s\a\e\\' "$title" "$body" > "$pane_tty"
+  else
+    printf '\e]777;notify;%s;%s\a' "$title" "$body"
+  fi
+}
+```
+
+---
+
+### 2.4 本地（Mac / Linux 桌面）→ Linux 服务器的 SSH 保活与提速配置
+
+在 Mac 或 Linux 桌面本地的 `~/.ssh/config` 中添加（以服务器别名 `gpu-box` 为例）：
+
+```sshconfig
+Host gpu-box
+  HostName <你的服务器IP或域名>
+  User <你的用户名>
+  # 连接复用：后续再开 SSH 秒连，也方便 AI 模型/脚本频繁访问
+  ControlMaster auto
+  ControlPath ~/.ssh/cm-%r@%h:%p
+  ControlPersist 10m
+  # 心跳保活，防止空闲断线
+  ServerAliveInterval 30
+  ServerAliveCountMax 4
+```
+
+> **提示**：如果你经常在弱网/频繁切换 Wi-Fi 环境下连服务器，可以在两端安装 `mosh`，配合服务器上的 `tmux` 基本实现“永不断线”。
+
+---
+
+### 2.5 当「AI 模型 / 自动化工具」通过 SSH 访问 Linux 服务器时
+
+你提到不仅人会通过 SSH 连服务器，**AI 模型（或本地 Agent）也会通过 SSH 访问 Linux**。为了让“人”和“AI”共享同一个现场、不互相踩脚，建议遵守以下约定：
+
+| 任务类型 | 推荐执行方式 | 原因 |
+| :--- | :--- | :--- |
+| 短命令（查看日志、`git status`、快速单测） | 直接非交互 SSH：`ssh gpu-box 'cd /path && ...'` | 立即返回退出码与输出，干净无残留 |
+| 长任务（模型训练、编译、远程跑代码、后台服务） | **先丢进命名 `tmux` session**，绝不阻塞单条 SSH | 防止 SSH 超时中断导致任务被杀；你人随时能 `tmux attach` 接管现场 |
+
+**AI 模型远程投递与巡检标准命令：**
+```bash
+# 1. 后台创建命名 session 并运行任务（不阻塞）
+ssh gpu-box 'tmux new-session -d -s exp-train "cd ~/proj && python train.py; exec bash"'
+
+# 2. AI 随时无侵入抓取最新 80 行输出（不需要 attach）
+ssh gpu-box 'tmux capture-pane -t exp-train -p -S -80'
+
+# 3. 检查哪些 session 正在运行
+ssh gpu-box 'tmux list-sessions'
+```
+
+这样一来，AI 模型可以自己投递并轮询结果，你本人也可以随时在 Mac 的 `cmux` 里 `ssh -t gpu-box 'tmux attach -t exp-train'` 直接看现场甚至接手操作。
+
+---
+
+## 三、如何多个项目 / 多个任务同时进行
+
+### 3.1 场景 A：同时推进多个不同项目（Project A / B / C）
+
+- **在 Mac 本地**：每个项目在 `cmux` 建一个独立 Workspace，命名清楚（如 `paper-sim`、`web-tool`）。
+- **在 Linux 服务器**：每个项目一个独立 `tmux session`（如 `projA`、`projB`）。
+  - 常用快捷键：
+    - `prefix + s`：打开树状 Session 列表，方向键实时预览每个项目所有窗格，回车秒切。
+    - `prefix + d`：优雅脱离当前 Session（后台继续跑）。
+    - `prefix + z`：临时全屏当前窗格，再按一次还原（看长 Diff 或长日志极好用）。
+- **最佳实践（把本地和远程统一到同一个控制面）**：
+  - 在 Mac 的 `cmux` 左侧栏里，Workspace 1～2 放本地项目，Workspace 3～4 分别跑 `ssh -t gpu-box 'tmux attach -t projA'` 和 `ssh -t gpu-box 'tmux attach -t projB'`。
+  - **效果**：无论任务跑在 Mac 还是 Linux，你在眼前看到的都是同一份垂直任务清单，哪里完成提醒就 `Cmd+Shift+U` 切过去处理。
+
+---
+
+### 3.2 场景 B：同一个仓库同时做多个任务（`git worktree` 完整实战）
+
+如果你要在一个仓库里同时做「任务 1：重构算法」和「任务 2：修数据解析 Bug」，**绝对不要在同一个目录开两个 `agy`**。正确做法是用 `git worktree` 为每个任务检出独立目录和独立分支（共享同一个 `.git` 对象库，秒级创建，不重复克隆）。
+
+#### 1. 先理清边界：什么时候共享 worktree，什么时候分 worktree？
+- **同一个任务里的 `agy`（写）和 `codex`（审）**：**共享同一个 worktree 目录**，这样 `codex` 才能直接审 `agy` 刚改完的 `git diff`。
+- **同一个仓库里的不同并行任务（任务 1 vs 任务 2）**：**各自独占一个 worktree + 独立分支**，互不干扰。
+
+```text
+~/projects/myrepo              (main 分支，保持干净，只做合并/基线)
+~/worktrees/myrepo-algo        (分支 task/algo   ｜ 左 agy + 右 codex)
+~/worktrees/myrepo-parser      (分支 task/parser ｜ 左 agy + 右 codex)
+```
+
+#### 2. 完整生命周期命令（创建 → 补环境 → 同步主分支 → 合并清理）
+
+```bash
+# 1) 创建并行任务的 worktree + 新分支（统一放到 ~/worktrees/，不污染主目录）
+mkdir -p ~/worktrees
+cd ~/projects/myrepo
+git worktree add -b task/algo ~/worktrees/myrepo-algo main
+git worktree add -b task/parser ~/worktrees/myrepo-parser main
+
+# 2) 查看当前所有活跃的 worktree 及其分支
+git worktree list
+
+# 3) 如需共享未纳入 Git 的本地文件（如 .env、大数据集、本地配置），用软链接而不是拷贝
+ln -s ~/projects/myrepo/.env ~/worktrees/myrepo-algo/.env
+ln -s ~/projects/myrepo/data ~/worktrees/myrepo-algo/data
+# 注：Python 环境优先复用同一个 conda / uv / 公共 venv；若依赖不同再单独建 venv
+
+# 4) 当 main 分支被其他任务合并更新后，在当前 worktree 内同步最新代码（二选一）
+cd ~/worktrees/myrepo-algo
+git rebase main          # 推荐：提交历史线性干净
+# 或 git merge main      # 冲突多、不想改写历史时用
+
+# 5) 任务审稿通过后，回到主仓库合并并彻底清理
+cd ~/projects/myrepo
+git checkout main
+git merge --no-ff task/algo            # 或推送分支走 PR 合并
+git worktree remove ~/worktrees/myrepo-algo
+git branch -d task/algo
+git worktree prune                     # 清理残留的无效 worktree 元数据
+```
+
+#### 3. 使用 `git worktree` 的 4 个常见坑
+- **同一分支不能被两个 worktree 同时检出**：Git 会直接报错（保护机制），所以每个 worktree 必须开独立分支（例如 `task/<任务名>`）。
+- **主仓库尽量一直停在 `main`（或只读状态）**：不要一边在主仓库直接写代码、一边把 `main` 当作 worktree 合并目标，容易切分支冲突。
+- **未追踪的大文件不会自动带过去**：`.env`、模型权重、数据集等默认不在新 worktree 里，按上面第 3 步用 `ln -s` 链接过去（注意：只读共享没问题，如果是会写入的输出目录请各写各的）。
+- **手动 `rm -rf` 删目录后会留残渣**：永远优先用 `git worktree remove <路径>`；如果已经手动删了目录，跑一次 `git worktree prune` 清理 Git 记录。
+
+---
+
+### 3.3 一键启停脚本：自动建/清 worktree + 拉起「左 `agy` ｜ 右 `codex`」
+
+#### Linux 服务器版：`ai-task`（启动）与 `ai-task-done`（收尾清理）
+
+1. **`~/.local/bin/ai-task`**（`chmod +x ~/.local/bin/ai-task`）：
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 用法：
+#   1) 新建独立项目任务（在当前目录直接起 session）：
+#      ai-task <任务名>
+#   2) 基于当前 Git 仓库新建隔离 worktree + 分支并起 session：
+#      ai-task <任务名> --worktree [基准分支，默认当前HEAD]
+
+if [ $# -lt 1 ]; then
+  echo "用法: ai-task <task-name> [--worktree [base-branch]]"
+  exit 1
+fi
+
+TASK_NAME="$1"
+USE_WT="${2:-}"
+BASE_REF="${3:-HEAD}"
+SESSION_NAME="ai-${TASK_NAME}"
+TARGET_DIR="$(pwd)"
+
+if [ "$USE_WT" = "--worktree" ]; then
+  REPO_ROOT="$(git rev-parse --show-toplevel)"
+  REPO_NAME="$(basename "$REPO_ROOT")"
+  WT_ROOT="${HOME}/worktrees"
+  mkdir -p "$WT_ROOT"
+  TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+  BRANCH_NAME="task/${TASK_NAME}"
+
+  if [ ! -d "$TARGET_DIR" ]; then
+    git -C "$REPO_ROOT" worktree add -b "$BRANCH_NAME" "$TARGET_DIR" "$BASE_REF"
+    # 如果主仓存在 .env，自动软链接过去（按需增删其他共享只读目录）
+    [ -f "${REPO_ROOT}/.env" ] && ln -sf "${REPO_ROOT}/.env" "${TARGET_DIR}/.env"
+  fi
+fi
+
+if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
+  echo "Session ${SESSION_NAME} 已存在，直接进入..."
+  exec tmux attach -t "$SESSION_NAME"
+fi
+
+# 创建主窗口：左 58% 跑 agy（实施），右 42% 跑 codex（审稿）
+tmux new-session -d -s "$SESSION_NAME" -n "work" -c "$TARGET_DIR"
+tmux split-window -h -p 42 -t "${SESSION_NAME}:work" -c "$TARGET_DIR"
+
+# 在左右窗格分别启动 agy 和 codex（退出后保留 shell，方便排错）
+tmux send-keys -t "${SESSION_NAME}:work.1" "agy" C-m
+tmux send-keys -t "${SESSION_NAME}:work.2" "codex" C-m
+
+# 再开一个独立的 shell 窗口专门跑测试 / git 操作 / 临时 claude
+tmux new-window -t "$SESSION_NAME" -n "shell" -c "$TARGET_DIR"
+tmux select-window -t "${SESSION_NAME}:work"
+tmux select-pane -t "${SESSION_NAME}:work.1"
+
+exec tmux attach -t "$SESSION_NAME"
+```
+
+2. **`~/.local/bin/ai-task-done`**（任务合并完成后，一键关 `tmux` + 删 worktree + 安全删已合入分支）：
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 用法（在主仓库目录下运行）：
+#   ai-task-done <任务名> [--keep-branch]
+
+if [ $# -lt 1 ]; then
+  echo "用法: ai-task-done <task-name> [--keep-branch]"
+  exit 1
+fi
+
+TASK_NAME="$1"
+KEEP_BRANCH="${2:-}"
+SESSION_NAME="ai-${TASK_NAME}"
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+REPO_NAME="$(basename "$REPO_ROOT")"
+TARGET_DIR="${HOME}/worktrees/${REPO_NAME}-${TASK_NAME}"
+BRANCH_NAME="task/${TASK_NAME}"
+
+# 1. 先检查 worktree 是否有未提交改动，防止误删
+if [ -d "$TARGET_DIR" ] && [ -n "$(git -C "$TARGET_DIR" status --porcelain)" ]; then
+  echo "错误：${TARGET_DIR} 还有未提交的改动，请先提交或清理后再执行！"
+  exit 1
+fi
+
+# 2. 关闭对应 tmux session
+if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
+  tmux kill-session -t "$SESSION_NAME"
+  echo "已关闭 tmux session: ${SESSION_NAME}"
+fi
+
+# 3. 移除 worktree 并清理元数据
+if [ -d "$TARGET_DIR" ]; then
+  git -C "$REPO_ROOT" worktree remove "$TARGET_DIR"
+  git -C "$REPO_ROOT" worktree prune
+  echo "已移除 worktree: ${TARGET_DIR}"
+fi
+
+# 4. 默认只安全删除已合并的分支（-d，未合并时会拒绝删除）
+if [ "$KEEP_BRANCH" != "--keep-branch" ] && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
+  git -C "$REPO_ROOT" branch -d "$BRANCH_NAME"
+  echo "已删除分支: ${BRANCH_NAME}"
+fi
+```
+
+#### Mac 本地版：`cmux` 配合 worktree 快速启停
+
+在 Mac 的 `~/.zshrc` 中添加 `cmux-task`（建 worktree + 开双窗格）与 `cmux-task-done`（安全清理 worktree 与分支）：
+
+```zsh
+cmux-task() {
+  local task_name="$1"
+  local use_wt="${2:-}"
+  local base_ref="${3:-HEAD}"
+  if [[ -z "$task_name" ]]; then
+    echo "用法: cmux-task <task-name> [--worktree [base-branch]]"
+    return 1
+  fi
+
+  local target_dir="$(pwd)"
+  if [[ "$use_wt" == "--worktree" ]]; then
+    local repo_root="$(git rev-parse --show-toplevel)"
+    local repo_name="$(basename "$repo_root")"
+    mkdir -p "$HOME/worktrees"
+    target_dir="$HOME/worktrees/${repo_name}-${task_name}"
+    if [[ ! -d "$target_dir" ]]; then
+      git -C "$repo_root" worktree add -b "task/${task_name}" "$target_dir" "$base_ref"
+      [[ -f "${repo_root}/.env" ]] && ln -sf "${repo_root}/.env" "${target_dir}/.env"
+    fi
+  fi
+
+  cmux new-workspace
+  # 在当前新工作区进入目标目录启动 agy，并向右分屏启动 codex
+  cd "$target_dir"
+  cmux new-split right --command "cd '$target_dir' && codex"
+  agy
+}
+
+cmux-task-done() {
+  local task_name="$1"
+  local keep_branch="${2:-}"
+  if [[ -z "$task_name" ]]; then
+    echo "用法: cmux-task-done <task-name> [--keep-branch]"
+    return 1
+  fi
+
+  local repo_root="$(git rev-parse --show-toplevel)"
+  local repo_name="$(basename "$repo_root")"
+  local target_dir="$HOME/worktrees/${repo_name}-${task_name}"
+  local branch_name="task/${task_name}"
+
+  if [[ -d "$target_dir" ]] && [[ -n "$(git -C "$target_dir" status --porcelain)" ]]; then
+    echo "错误：${target_dir} 还有未提交的改动，请先提交或清理！"
+    return 1
+  fi
+
+  if [[ -d "$target_dir" ]]; then
+    git -C "$repo_root" worktree remove "$target_dir"
+    git -C "$repo_root" worktree prune
+  fi
+  if [[ "$keep_branch" != "--keep-branch" ]] && git -C "$repo_root" show-ref --verify --quiet "refs/heads/${branch_name}"; then
+    git -C "$repo_root" branch -d "$branch_name"
+  fi
+}
+```
+
+#### Linux 本地桌面版（`Zellij` 路线）：`zj-task` 与 `zj-task-done`
+
+> 如果你在 Linux 桌面选的是 **`Ghostty + tmux`**，直接复用上面 Linux 服务器版的 `ai-task` / `ai-task-done` 即可；如果选的是 **`Ghostty + Zellij`**，把下面两个函数加到 `~/.bashrc` 或 `~/.zshrc`：
+
+```bash
+zj-task() {
+  local task_name="$1"
+  local use_wt="${2:-}"
+  local base_ref="${3:-HEAD}"
+  if [ -z "$task_name" ]; then
+    echo "用法: zj-task <task-name> [--worktree [base-branch]]"
+    return 1
+  fi
+
+  local session_name="ai-${task_name}"
+  local target_dir="$(pwd)"
+  if [ "$use_wt" = "--worktree" ]; then
+    local repo_root="$(git rev-parse --show-toplevel)"
+    local repo_name="$(basename "$repo_root")"
+    mkdir -p "$HOME/worktrees"
+    target_dir="$HOME/worktrees/${repo_name}-${task_name}"
+    if [ ! -d "$target_dir" ]; then
+      git -C "$repo_root" worktree add -b "task/${task_name}" "$target_dir" "$base_ref"
+      [ -f "${repo_root}/.env" ] && ln -sf "${repo_root}/.env" "${target_dir}/.env"
+    fi
+  fi
+
+  # 若同名 session 已存在则直接进入，否则按 ai-pair.kdl 布局创建
+  if zellij list-sessions -s 2>/dev/null | grep -qx "$session_name"; then
+    zellij attach "$session_name"
+  else
+    (cd "$target_dir" && zellij --session "$session_name" --new-session-with-layout ai-pair)
+  fi
+}
+
+zj-task-done() {
+  local task_name="$1"
+  local keep_branch="${2:-}"
+  if [ -z "$task_name" ]; then
+    echo "用法: zj-task-done <task-name> [--keep-branch]"
+    return 1
+  fi
+
+  local session_name="ai-${task_name}"
+  local repo_root="$(git rev-parse --show-toplevel)"
+  local repo_name="$(basename "$repo_root")"
+  local target_dir="$HOME/worktrees/${repo_name}-${task_name}"
+  local branch_name="task/${task_name}"
+
+  if [ -d "$target_dir" ] && [ -n "$(git -C "$target_dir" status --porcelain)" ]; then
+    echo "错误：${target_dir} 还有未提交的改动，请先提交或清理！"
+    return 1
+  fi
+
+  zellij delete-session --force "$session_name" 2>/dev/null || true
+  if [ -d "$target_dir" ]; then
+    git -C "$repo_root" worktree remove "$target_dir"
+    git -C "$repo_root" worktree prune
+  fi
+  if [ "$keep_branch" != "--keep-branch" ] && git -C "$repo_root" show-ref --verify --quiet "refs/heads/${branch_name}"; then
+    git -C "$repo_root" branch -d "$branch_name"
+  fi
+}
+```
+
+### 3.4 多任务并发的健康上限
+
+- **高互动开发任务（需要你审稿和拍板）**：建议同时保持 **2～4 个**。再多的话瓶颈不在 AI，而在你切换上下文的大脑带宽。
+- **后台长跑任务（训练、批量跑实验、纯调研）**：可以挂在 Linux `tmux` 里多跑几个，靠通知回调驱动，不占主注意力。
+- **及时清场**：任务合入后立刻 `tmux kill-session` + `git worktree remove`，保持侧边栏/会话列表永远只剩“真正在推进的任务”。
+
+---
+
+## 四、核心 SOP：如何用 `agy` 实施 + `codex` 审稿同一个任务
+
+这是整个工作流最值钱的部分。记住一个核心原则：
+
+> **不要让 `agy` 和 `codex` 靠你人肉来回复制长对话；让它们以「同一个工作目录 + Git Diff + `.review/` 审稿单」作为客观事实接口。**
+
+### 4.1 一次性准备：全局忽略 `.review/` 目录
+
+为了避免审稿过程产生的临时文件被误提交进仓库，在 Mac 和 Linux 上都执行一次：
+
+```bash
+echo ".review/" >> ~/.gitignore_global
+git config --global core.excludesfile ~/.gitignore_global
+```
+
+---
+
+### 4.2 标准 5 步协作闭环
+
+每个任务空间内固定布局：**左窗格 = `agy`（实施者）**，**右窗格 = `codex`（审稿人）**，两者位于**同一个目录 / 同一个 worktree**。
+
+```text
+Step 0: 干净基线 (git status clean 或新 worktree)
+   │
+   ▼
+Step 1: [左 agy] 理解需求 -> 写方案/改代码 -> 跑测试自检
+   │     (可选：大改动前先让 codex 审一遍方案再动手)
+   ▼
+Step 2: 冻结本轮快照 (git add -N . 让新文件也能出现在 git diff 里)
+   │
+   ▼
+Step 3: [右 codex] 只读审稿 git diff -> 输出分级问题到 .review/round-1.md
+   │     (不喂 agy 的解释废话，防止锚定偏差！)
+   ▼
+Step 4: [左 agy] 读 .review/round-1.md -> 逐条核实 -> 修复合理项 / 反驳误判项 -> 复测
+   │
+   ▼
+Step 5: [右 codex] 复审最新 diff -> 确认 P0/P1 清零、无回归 -> 提交合并 & 清理 worktree
+```
+
+---
+
+### 4.3 每一步的具体做法与可直接复制的 Prompt 模板
+
+#### Step 0：保证干净起点
+开工前确认 `git status` 是干净的（或刚用 `git worktree add` 切出新分支）。这样后面每一轮 `git diff` 里的每一行都属于当前任务，不会混进无关改动。
+
+#### Step 1：左窗格 `agy` 实施
+- 复杂任务先让 `agy` 列出修改计划（涉及哪些文件、核心思路、验收测试怎么跑），你确认后再改代码。
+- `agy` 改完并跑通测试后，**先停在工作区，不要急着 push**。
+- **关键小技巧**：如果本轮新建了尚未追踪的文件，`git diff` 默认看不到它们。在审稿前顺手执行一句（或让 `agy` 执行）：
+  ```bash
+  git add -N .
+  ```
+  （`-N` 即 `--intent-to-add`，不会真正暂存内容，但能让 `git diff` 完整包含所有新建文件！）
+
+#### Step 2：右窗格 `codex` 独立审稿（核心技巧：防锚定）
+- **千万不要**把 `agy` 的“我做得很好、我改了 XYZ”的总结直接贴给 `codex`——那会严重锚定审稿人的判断。
+- 直接让 `codex` **独立看代码和 `git diff`**，并明确声明**只读审稿、不直接改业务代码**。
+
+##### 模板 A：日常快速审稿（小改动直接终端看结果）
+```text
+请作为严格的代码审稿人，审查当前工作区的全部改动（请自行运行 git status 和 git diff 查看，不要修改任何业务代码）。
+
+任务目标：<一句话写明本次要解决什么问题>
+
+请重点检查：
+1. 逻辑正确性与边界条件（空值、并发、异常路径、回归风险）
+2. 是否真正满足任务目标，有没有遗漏调用方或测试
+3. 过度设计、死代码或隐藏副作用
+
+输出格式：
+- 按 [P0 阻断] / [P1 重要] / [P2 建议] 分级列出问题
+- 每条必须给出「文件路径:行号 + 触发场景/证据 + 最小修改建议」
+- 如果没有 P0/P1，直接给 LGTM，不要硬凑问题。
+```
+
+##### 模板 B：正式/大改动审稿（落盘到 `.review/`，零复制交接给 `agy`）
+```text
+请以只读审稿人身份审查当前分支/工作区相对于基准分支的全部改动（自行检查 git status、git diff 及相关上下文文件；除写入审稿报告外，不要修改任何项目代码）。
+
+任务目标与验收标准：<简述目标与关键约束>
+
+请将结构化审稿报告写入 .review/round-1.md，包含：
+1. 总体结论（PASS / CHANGES_REQUESTED）
+2. [P0] 必须修复的正确性/安全/数据损坏问题
+3. [P1] 应当修复的边界缺陷、性能隐患或测试缺口
+4. [P2] 可选优化建议
+5. 验证清单（哪些测试已覆盖，哪些关键路径还缺验证）
+
+要求：每条问题必须基于你实际读到的代码行号和证据，不臆测未读代码。
+```
+
+##### 模板 C：科研计算 / 算法 / 数值实验专项审稿
+```text
+请只读审查当前 git diff 中的算法与实验代码（不要修改业务代码），报告写入 .review/round-1.md。
+
+重点核查：
+1. 数学公式、符号、正负号、维度与单位是否与代码实现一致
+2. 数值稳定性（除零、溢出、浮点误差、收敛判据）与守恒/极限情形
+3. 随机种子、数据泄漏、参数硬编码与可复现性
+4. 实验脚本的保存路径、覆盖风险与耗时异常
+
+按 [P0]/[P1]/[P2] 分级并标注精确文件路径与行号。
+```
+
+#### Step 3：左窗格 `agy` 消化审稿并修复（带核验，不盲从）
+你只需在左窗格给 `agy` 发一条极短指令：
+
+```text
+请阅读 .review/round-1.md 中的审稿意见：
+1. 逐条对照实际代码核实；不要盲从，先判断每条问题是否成立。
+2. 对成立的 P0 和 P1 问题直接修复，并补充/重跑相关测试。
+3. 对你认为属于审稿人误判或不在本次范围内的条目，在回复中简短给出代码证据说明理由。
+4. 完成后汇报：修复了哪些条目、保留争议的条目、测试结果。
+```
+
+> **为什么这一步要让 `agy` 先核实再改？**
+> 审稿人偶尔也会看漏上下文导致误报。形成「`codex` 提证据 → `agy` 核验并修复或举证反驳 → 你做最终裁决」的三角制衡，代码质量比单模型高一个档次。
+
+#### Step 4：多轮迭代的增量审稿技巧
+如果改动需要修 2～3 轮：
+- 第 1 轮审稿后，可以在修复前做一个检查点提交（`git commit -am "wip: round 1 before fixes"`），修完后再提交（`git commit -am "wip: fix round 1 review"`）。
+- 第 2 轮审稿时，在右窗格直接对 `codex` 说：
+  ```text
+  请对照 .review/round-1.md，检查 git diff HEAD~1..HEAD（以及当前未提交改动）：
+  1. 逐条确认上一轮的 P0/P1 是否真正解决；
+  2. 检查修复本身是否引入了新回归；
+  3. 如有残留问题写入 .review/round-2.md，否则输出 PASS。
+  ```
+- 最终合并前用 `git rebase -i` 或 `git merge --squash` 把多个 `wip:` 整理成一条干净提交即可。
+
+#### Step 5：何时请 `claude` 出场？
+不需要每个任务都上三个模型，把 `claude` 留给三个高价值时刻：
+1. **仲裁僵局**：`agy` 和 `codex` 对某个设计/Bug 各执一词时，开临时窗格让 `claude` 独立看原始代码和两边论点做第三视角裁决。
+2. **前置拆解 / 写文档**：在 `agy` 写代码前做需求澄清、架构设计或长文档润色。
+3. **跨任务分担**：当某个大任务拆出一条完全独立的分支任务时，单开一个 worktree 交给 `claude` 并行跑。
+
+---
+
+## 五、高频踩坑与排错速查
+
+| 现象 / 痛点 | 根因 | 解决办法 |
+| :--- | :--- | :--- |
+| 两个任务互相覆盖文件、`git status` 乱成一团 | 在同一目录开了多个 Agent | 同仓多任务一律走 `git worktree add` |
+| `codex` 说“没看到你新建的文件” | 未追踪文件不会出现在 `git diff` 中 | 审稿前跑 `git add -N .`，或提醒 `codex` 先看 `git status` |
+| `codex` 审稿时顺手改了代码，把 `agy` 的现场搞乱 | 未约束审稿人权限 | 审稿 Prompt 显式声明“只读审稿，不修改业务代码”；必要时给 `codex` 设只读 sandbox |
+| `.review/round-1.md` 不小心被提交进 Git 历史 | 未忽略临时目录 | 将 `.review/` 写入 `~/.gitignore_global` |
+| SSH 断网后服务器上跑了一半的 `agy` 被杀掉 | 没进 `tmux` 直接在裸 SSH 里跑 | 养成习惯：任何远程工作先 `tmux attach` / `ai-task` 再干活 |
+| 远程 `tmux` 里的完成通知没在本地弹出来 | 未开启透传或 `tmux` 版本低于 3.2 | 升级 `tmux >= 3.2`，确认 `.tmux.conf` 有 `set -g allow-passthrough on`，Linux 桌面 `Ghostty` 开启 `desktop-notifications = true` |
+| Linux 桌面用 `Zellij` 时，快捷键和 `agy`/`codex` 冲突 | Zellij 截获了 `Ctrl+*` 按键 | 按 **`Ctrl+g`** 切换进 Locked 模式把按键透传给内部程序，需切窗格时再按一次 `Ctrl+g` |
+| `tmux` 里颜色怪异或 TUI 界面错位 | `TERM` 未启用真彩色 | 按 2.3 节配置 `tmux-256color` 与 `terminal-overrides` |
+
+---
+
+## 六、第一天上手检查清单
+
+1. **Mac 端**：安装 `cmux`，装好 `cmux` CLI，配置 `~/.ssh/config`（带 `ControlMaster` 和保活），全局忽略 `.review/`。
+2. **Linux 桌面端**：安装 `Ghostty` 并开启 `desktop-notifications = true`；选 `Zellij` 则放入 `ai-pair.kdl` + `zj-task`/`zj-task-done`，选 `tmux` 则直接复用下方服务器配置，同样全局忽略 `.review/`。
+3. **Linux 服务器端**：写入本文 2.3 节的 `~/.tmux.conf`，放入 `ai-task` / `ai-task-done` 脚本并加执行权限，全局忽略 `.review/`。
+4. **跑通第一个双人闭环**：
+   - 开一个测试任务（Mac 用 `cmux-task`，Linux 桌面用 `zj-task` 或 `ai-task`，远程服务器用 `ai-task demo --worktree`）；
+   - 左边让 `agy` 做一个小改动并跑 `git add -N .`；
+   - 右边用模板 B 让 `codex` 审稿写入 `.review/round-1.md`；
+   - 左边让 `agy` 读 `.review/round-1.md` 修复，右边复审通过后合并，并用对应 `*-done` 命令清理 worktree。
+
+跑通这一遍之后，你再同时开 3 个项目或 3 个并行任务，就会非常稳、非常清爽。
