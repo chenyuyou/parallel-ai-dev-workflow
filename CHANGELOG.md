@@ -55,3 +55,7 @@
 ## 12. 可选体验：Zellij
 - `scripts/mint-tools/recipes/zellij.sh`：Zellij 0.46.1 静态 musl 包配方（`local-tools install zellij`）。
 - `工具与AI效率指南.md` 新增「Zellij（可选体验）」：复用仓库 `scripts/ai-pair.kdl` 布局（左 `agy` / 右 `codex-review`），`zai` 一键启停，与 tmux 共存。
+
+## 13. Zellij 三栏布局 `ai-trio.kdl`
+- 新增 `scripts/ai-trio.kdl`（同步安装到 `~/.config/zellij/layouts/ai-trio.kdl`）：`agents` 标签三栏并排 `claude` / `codex` / `agy`，另有 `shell` 标签，对应 tmux 的 `ai-tmux`。
+- 配合 zsh 函数 `zai3 [会话名]` 一键启动；`工具与AI效率指南.md` 的 Zellij 小节更新为 `ai-pair`（`zai`）/ `ai-trio`（`zai3`）两种布局。

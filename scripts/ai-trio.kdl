@@ -1,0 +1,25 @@
+// ai-trio.kdl — 三栏并行 AI 布局（claude / codex / agy），与 tmux 的 `ai-tmux` 对应
+// 安装：cp ai-trio.kdl ~/.config/zellij/layouts/ai-trio.kdl
+// 启动：zai3 [会话名]   或   zellij --session 名字 --new-session-with-layout ai-trio
+layout {
+    default_tab_template {
+        children
+        pane size=1 borderless=true {
+            plugin location="zellij:compact-bar"
+        }
+    }
+
+    tab name="agents" focus=true {
+        // 三栏并排：左 claude（默认焦点），中 codex，右 agy
+        pane split_direction="vertical" {
+            pane name="claude" command="claude" focus=true
+            pane name="codex" command="codex"
+            pane name="agy" command="agy"
+        }
+    }
+
+    // 独立 tab 跑测试 / git diff / 临时命令
+    tab name="shell" {
+        pane name="shell"
+    }
+}
