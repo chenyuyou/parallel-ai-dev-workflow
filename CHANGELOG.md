@@ -66,3 +66,4 @@
 - 新增 `快速上手-AI效率工作流.md`：一页速查表（打开工作台 / 离开回来 / 快捷键 / 日常命令）、5 分钟走通 `zai` 两栏 Zellij 工作流、Zellij 手册（`zai`/`zaip`、模式按键、会话管理、提醒）、tmux 手册、Claude/Codex/AGY 命令对照与四个协作套路、文档工具速查、每周维护与故障排查。
 - `工具与AI效率指南.md` 顶部速查表与第 7 节、`README.md` 顶部导航加入入口。
 - 2026-12-20：fzf-tab 增加 `zstyle ':fzf-tab:*' accept-line enter`——补全菜单里 Enter 选中后直接执行命令（此前只补全到命令行，需再按一次 Enter）；指南/快速上手同步说明 Tab/Shift-Tab 移动、Ctrl+Space 多选。
+- 2026-12-20：zsh 补全从 fzf-tab 切换为 `zsh-autocomplete`（新增 git 配方 `zsh-autocomplete.sh`）：输入 `cd ` 即自动弹出候选；`Tab`/`Shift+Tab` 进菜单（`menu-select`），方向键移动，`Enter` 直接执行（`menuselect` 绑定 `.accept-line`）；`~/.zshenv` 加 `skip_global_compinit=1`、移除 `compinit`、停用 fzf 的 completion.zsh 与 zsh-autosuggestions；fzf-tab 配置保留为注释，随时可切回。PTY 实测中文目录 `cd ` → Tab → ↓↓ → Enter 直接进入 `论文/`。

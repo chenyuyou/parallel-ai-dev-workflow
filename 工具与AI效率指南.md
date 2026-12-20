@@ -14,7 +14,7 @@
 | 装 / 删某个软件 | `local-tools install <名字>` / `local-tools remove <名字>` |
 | 搜索历史命令 | `Ctrl-R`（atuin，模糊 + 上下文） |
 | 在文件里模糊找文件 | `Ctrl-T`（fzf） |
-| Tab 补全变成 fzf 菜单 | 打一半按 `Tab`（fzf-tab） |
+| 目录/命令补全（含中文） | 直接输入 `cd ` 就自动列候选；`Tab`/`Shift+Tab` 进菜单，`↓`/`↑` 选，`Enter` 直接执行（zsh-autocomplete） |
 | 跳目录 | `z 片段` / `zi`（zoxide） |
 | 给项目开 AI 工作台 | `ai-tmux [目录] [工具…]` |
 | tmux 切换/杀 会话窗口 | 前缀 `Ctrl-a` 再按 `F`（tmux-fzf） |
@@ -54,7 +54,8 @@ local-tools help
 |---|---|---|
 | glow | GitHub release | 终端 Markdown 渲染（`glow 文件.md`、`glow -p` 分页） |
 | atuin | GitHub release | shell 历史搜索（Ctrl-R） |
-| fzf-tab | git 仓库 | zsh 补全菜单换成 fzf |
+| zsh-autocomplete | git 仓库 | 实时自动弹出补全候选（输入即见；Tab/Shift-Tab 进菜单，方向键选，Enter 直接执行） |
+| fzf-tab | git 仓库 | 旧的 fzf 补全菜单（已停用，配置保留在 `~/.zshrc` 注释里可切回） |
 | codex | npm 全局包 | OpenAI Codex CLI |
 | claude | npm 全局包 | Claude Code CLI |
 | cc-switch | GitHub release（AppImage） | Claude/Codex 账号与供应商切换 |
@@ -142,7 +143,7 @@ journalctl --user -u local-tools-update -n 30       # 看结果
 |---|---|
 | `Ctrl-R` | atuin 历史搜索（模糊、按目录/时间过滤；`↑↓` 选，`Enter` 执行，`Tab` 改后再编辑） |
 | `Ctrl-T` | fzf 文件选择（选中的路径插到命令行） |
-| `Tab` | fzf-tab 补全菜单：输入 `cd ` 后按 `Tab` 弹出目录列表（带预览，中文可直接过滤）；`↓`/`Tab` 向下、`↑`/`Shift-Tab` 向上，`Enter` 选中并直接执行，`Ctrl+Space` 多选 |
+| `Tab` / `Shift+Tab` | 进入补全菜单（menu-select）：输入 `cd ` 时候选已**自动列出**（中文可直接打，如 `cd 论` 过滤）；菜单内 `↓`/`↑`（或 `Tab`/`Shift+Tab`）移动、`Enter` 选中并**直接执行**、`Ctrl+Space` 加选（zsh-autocomplete） |
 | 输入前缀后 `↑`/`↓` | 只搜索以当前输入开头的历史（`COMPLETE_IN_WORD` 光标可停在中间补全） |
 | `Ctrl-X Ctrl-?` 等 | zsh 自带；`fzf-tab-debug` 在 `Ctrl-X .` |
 

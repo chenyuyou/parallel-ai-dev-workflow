@@ -7,7 +7,7 @@
 | 文件 | 作用 |
 |---|---|
 | `local-tools` | 非 apt 用户级软件管家：`list / update / install / remove / enable / disable / new / log` |
-| `recipes/*.sh` | local-tools 配方：glow、atuin、fzf-tab、codex、claude、cc-switch、agy、node、uv、lazygit、zellij |
+| `recipes/*.sh` | local-tools 配方：glow、atuin、fzf-tab、zsh-autocomplete、codex、claude、cc-switch、agy、node、uv、lazygit、zellij |
 | `ai-tmux` | 为项目目录创建/进入 AI 工作会话（claude / codex / agy 各占一个窗格） |
 | `ai-alert` | AI CLI 完成或需要授权时提醒：tmux 窗口高亮 + 状态栏消息 + 桌面通知 |
 | `md-popup` | tmux `prefix g` 弹窗里用 glow 预览当前目录 README.md / 第一个 .md |
