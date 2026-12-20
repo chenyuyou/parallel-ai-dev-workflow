@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# md-popup — tmux prefix+g 弹窗里用 glow 预览当前目录的 README.md（或第一个 .md）
+cd "${1:-$PWD}" || exit 1
+f=""
+[ -f README.md ] && f=README.md
+[ -z "$f" ] && f=$(ls *.md 2>/dev/null | head -1)
+if [ -z "$f" ]; then echo "当前目录没有 .md 文件（$PWD）"; sleep 1.5; exit 0; fi
+exec glow -p "$f"

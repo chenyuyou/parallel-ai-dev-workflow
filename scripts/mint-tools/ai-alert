@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# ai-alert — AI CLI 需要你时提醒：tmux 窗口高亮 + 状态栏消息 + 桌面通知
+# 用法：
+#   ai-alert <tool>              从 stdin 读 JSON（Claude Code hooks 调用）
+#   ai-alert <tool> '<json>'     从参数读 JSON（Codex notify 调用）
+#   ai-alert <tool> <消息文本…>  直接给消息
+set -u
+tool="${1:-ai}"; shift 2>/dev/null || true
+raw=""
+if [ $# -gt 0 ]; then raw="$*"; elif [ ! -t 0 ]; then raw=$(cat 2>/dev/null || true); fi
+msg=""; ev=""
+if [ -n "$raw" ]; then
+  parsed=$(printf '%s' "$raw" | python3 -c '
+import json,sys
+raw=sys.stdin.read().strip()
+try: d=json.loads(raw)
+except Exception:
+    print("MSG\t"+raw[:200]); raise SystemExit(0)
+ev=d.get("hook_event_name") or d.get("type") or ""
+msg=d.get("message") or d.get("last-assistant-message") or ""
+if ev=="agent-turn-complete": ev="stop"; msg=msg or "回合完成"
+if ev=="Notification": msg=msg or "等待你的输入/授权"
+if ev=="Stop": msg=msg or "任务完成，等你查看"
+print("EV\t"+ev); print("MSG\t"+str(msg).replace("\n"," ")[:200])
+' 2>/dev/null) || parsed=""
+  ev=$(printf '%s\n' "$parsed" | awk -F'\t' '$1=="EV"{print $2}')
+  msg=$(printf '%s\n' "$parsed" | awk -F'\t' '$1=="MSG"{print $2}')
+  [ -z "$msg" ] && [ -z "$ev" ] && msg="$raw"
+fi
+[ -n "$msg" ] || msg="需要你回来"
+label="$tool · $msg"
+
+if [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ] && tmux display-message -p -t "$TMUX_PANE" '#{pane_id}' >/dev/null 2>&1; then
+  tmux display-message -d 5000 -t "$TMUX_PANE" "🔔 $label" 2>/dev/null || true
+  tmux set-option -w -t "$TMUX_PANE" window-status-style "bg=#ff9e64,fg=#1f2430,bold" 2>/dev/null || true
+fi
+if command -v notify-send >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}${DISPLAY:-}" ]; then
+  notify-send -a "$tool" -u normal "$tool 需要你" "$msg" 2>/dev/null || true
+fi
+exit 0

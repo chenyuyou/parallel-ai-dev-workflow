@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+# local-tools — 管理/更新不由 apt 维护的用户级软件（安装、更新、移除）
+# 用法：local-tools help
+set -u
+
+CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/local-tools"
+RECIPE_DIR="$CFG_DIR/recipes"
+ENABLED_FILE="$CFG_DIR/enabled.conf"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/local-tools"
+STATE_DIR="$DATA_DIR/versions"
+LOG_FILE="$DATA_DIR/local-tools.log"
+mkdir -p "$STATE_DIR" "$DATA_DIR"
+
+export PATH="$HOME/.local/bin:$HOME/.local/node/bin:$PATH"
+if [ -t 1 ]; then C_R=$'\e[31m'; C_G=$'\e[32m'; C_0=$'\e[0m'; else C_R=; C_G=; C_0=; fi
+
+say() { printf '%s\n' "$*"; }
+err() { printf '%s错误:%s %s\n' "$C_R" "$C_0" "$*" >&2; }
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG_FILE"; }
+
+recipe_names() { find "$RECIPE_DIR" -maxdepth 1 -name '*.sh' ! -name '_*' -printf '%f\n' 2>/dev/null | sed 's/\.sh$//' | sort; }
+enabled_names() { [ -f "$ENABLED_FILE" ] && sed -e 's/#.*//' -e 's/[[:space:]]//g' "$ENABLED_FILE" | grep -v '^$'; }
+is_enabled() { enabled_names 2>/dev/null | grep -qx "$1"; }
+
+load_recipe() {
+  local n="$1" f="$RECIPE_DIR/$1.sh"
+  [ -f "$f" ] || { err "没有名为 $n 的配方（local-tools list 查看）"; return 1; }
+  NAME=""; DESC=""; KIND=""; REPO=""; ASSET=""; FILE_NAME=""; DEST=""; PKG=""; DIR=""
+  unset -f recipe_install recipe_update recipe_remove recipe_version recipe_installed 2>/dev/null || true
+  # shellcheck disable=SC1090
+  source "$f"
+  NAME="$n"
+}
+
+npm_bin() { if command -v npm >/dev/null 2>&1; then command -v npm; elif [ -x "$HOME/.local/bin/npm" ]; then echo "$HOME/.local/bin/npm"; else echo npm; fi; }
+npm_ver() { "$(npm_bin)" ls -g --depth=0 --json 2>/dev/null | python3 -c 'import json,sys
+try: print(json.load(sys.stdin).get("dependencies",{}).get(sys.argv[1],{}).get("version",""))
+except Exception: pass' "$1"; }
+
+is_installed() {
+  if declare -F recipe_installed >/dev/null 2>&1; then recipe_installed; return $?; fi
+  case "${KIND:-}" in
+    github_bin) [ -x "$DEST" ] ;;
+    npm) "$(npm_bin)" ls -g --depth=0 "$PKG" >/dev/null 2>&1 ;;
+    git) [ -d "$DIR/.git" ] ;;
+    *) return 1 ;;
+  esac
+}
+
+current_version() {
+  if declare -F recipe_version >/dev/null 2>&1; then recipe_version; return; fi
+  case "${KIND:-}" in
+    github_bin) if [ -s "$STATE_DIR/$NAME" ]; then cat "$STATE_DIR/$NAME"; elif [ -x "$DEST" ]; then "$DEST" --version 2>/dev/null | head -1; fi ;;
+    npm) npm_ver "$PKG" ;;
+    git) git -C "$DIR" rev-parse --short HEAD 2>/dev/null ;;
+  esac
+}
+
+gh_release() {
+  local -a auth=()
+  [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  curl -fsSL --max-time 30 "${auth[@]}" "https://api.github.com/repos/$1/releases/latest"
+}
+gh_asset() { # stdin=release json; $1=asset regex; prints tag \n url
+  python3 -c '
+import json,sys,re
+d=json.load(sys.stdin); pat=sys.argv[1]
+for a in d.get("assets",[]):
+    if re.search(pat,a["name"]):
+        print(d["tag_name"]); print(a["browser_download_url"]); raise SystemExit(0)
+raise SystemExit(1)
+' "$1"
+}
+
+update_github_bin() {
+  local json tag url
+  json=$(gh_release "$REPO") || { err "$NAME: 获取 GitHub release 失败"; return 1; }
+  local picked; picked=$(printf '%s' "$json" | gh_asset "$ASSET") || { err "$NAME: release 里找不到匹配资源"; return 1; }
+  tag=$(printf '%s\n' "$picked" | sed -n 1p)
+  url=$(printf '%s\n' "$picked" | sed -n 2p)
+  if [ -x "$DEST" ] && [ "$(cat "$STATE_DIR/$NAME" 2>/dev/null)" = "$tag" ]; then
+    say "$C_G$NAME 已是最新（$tag）$C_0"; return 0
+  fi
+  say "下载 $NAME $tag …"
+  local tmp; tmp=$(mktemp -d) || return 1
+  if ! curl -fsSL --max-time 600 -o "$tmp/dl" "$url"; then rm -rf "$tmp"; err "$NAME: 下载失败"; return 1; fi
+  case "$url" in
+    *.tar.gz|*.tgz)
+      tar xzf "$tmp/dl" -C "$tmp" 2>/dev/null
+      local bin; bin=$(find "$tmp" -type f -name "${FILE_NAME:-$NAME}" | head -1)
+      [ -n "$bin" ] || { rm -rf "$tmp"; err "$NAME: 压缩包里找不到 ${FILE_NAME:-$NAME}"; return 1; }
+      mkdir -p "$(dirname "$DEST")"; install -m755 "$bin" "$DEST"
+      ;;
+    *)
+      mkdir -p "$(dirname "$DEST")"; install -m755 "$tmp/dl" "$DEST"
+      ;;
+  esac
+  rm -rf "$tmp"
+  printf '%s\n' "$tag" > "$STATE_DIR/$NAME"
+  say "$C_G$NAME 已更新到 $tag$C_0"
+}
+
+update_git() {
+  if [ ! -d "$DIR/.git" ]; then
+    mkdir -p "$(dirname "$DIR")"
+    git clone --depth 1 "https://github.com/$REPO.git" "$DIR" || return 1
+  else
+    git -C "$DIR" pull --ff-only || return 1
+  fi
+  say "$C_G$NAME 已更新（$(git -C "$DIR" rev-parse --short HEAD 2>/dev/null)）$C_0"
+}
+
+update_npm() {
+  local npm; npm=$(npm_bin)
+  command -v "$npm" >/dev/null 2>&1 || { err "未找到 npm"; return 1; }
+  "$npm" install -g "${PKG}@latest" || return 1
+  say "$C_G$NAME 已更新（$(npm_ver "$PKG")）$C_0"
+}
+
+do_update() {
+  if declare -F recipe_update >/dev/null 2>&1; then recipe_update; return $?; fi
+  case "${KIND:-}" in
+    github_bin) update_github_bin ;;
+    git) update_git ;;
+    npm) update_npm ;;
+    *) err "$NAME: 配方没有定义更新方式"; return 1 ;;
+  esac
+}
+
+do_install() {
+  if declare -F recipe_install >/dev/null 2>&1; then recipe_install; return $?; fi
+  do_update
+}
+
+do_remove() {
+  if declare -F recipe_remove >/dev/null 2>&1; then recipe_remove; return $?; fi
+  case "${KIND:-}" in
+    github_bin) rm -f "$DEST" "$STATE_DIR/$NAME"; say "$NAME 已移除" ;;
+    git) rm -rf "$DIR"; say "$NAME 已移除（$DIR）" ;;
+    npm) "$(npm_bin)" uninstall -g "$PKG" >/dev/null 2>&1 && say "$NAME 已移除" ;;
+    *) err "$NAME: 配方没有定义卸载方式"; return 1 ;;
+  esac
+}
+
+cmd_list() {
+  printf '%-3s %-12s %-8s %-14s %s\n' "" "名称" "状态" "版本" "说明"
+  local n
+  for n in $(recipe_names); do
+    (
+      load_recipe "$n" || exit 0
+      en="○"; is_enabled "$n" && en="●"
+      if is_installed; then st="已安装"; v=$(current_version); else st="未安装"; v="-"; fi
+      printf '%-3s %-12s %-8s %-14s %s\n' "$en" "$NAME" "$st" "${v:0:14}" "${DESC:-}"
+    )
+  done
+  say ""
+  say "● = 已启用（update 会更新）   ○ = 未启用（enable / disable）"
+}
+
+cmd_update() {
+  local -a targets=("$@")
+  if [ "${#targets[@]}" -eq 0 ]; then mapfile -t targets < <(enabled_names); fi
+  if [ "${#targets[@]}" -eq 0 ]; then say "没有启用的软件"; return 0; fi
+  local ok=0 fail=0 n rc
+  for n in "${targets[@]}"; do
+    ( load_recipe "$n" || exit 2
+      if ! is_installed; then
+        say "$n 未安装，跳过（local-tools install $n）"
+        exit 0
+      fi
+      do_update ) || rc=$?
+    rc=${rc:-0}
+    if [ "$rc" -eq 0 ]; then ok=$((ok+1)); log "update $n ok"
+    else fail=$((fail+1)); log "update $n failed rc=$rc"; err "$n 更新失败"; fi
+    unset rc
+  done
+  say "完成：成功 $ok，失败 $fail（日志：$LOG_FILE）"
+  [ "$fail" -gt 0 ] && exit 1
+  return 0
+}
+
+cmd_install() {
+  local n="${1:-}"; [ -n "$n" ] && [ "$n" != "-y" ] || { err "用法: local-tools install <名字>"; return 1; }
+  load_recipe "$n" || return 1
+  do_install || { err "$n 安装失败"; return 1; }
+  is_enabled "$n" || printf '%s\n' "$n" >> "$ENABLED_FILE"
+  log "install $n ok"
+}
+
+cmd_remove() {
+  local n="" a
+  for a in "$@"; do case "$a" in -y|--yes) YES=1 ;; *) [ -z "$n" ] && n="$a" ;; esac; done
+  [ -n "$n" ] || { err "用法: local-tools remove <名字> [-y]"; return 1; }
+  load_recipe "$n" || return 1
+  if [ "${YES:-0}" != 1 ]; then
+    read -r -p "确认移除 $n？[y/N] " a
+    case "$a" in y|Y) ;; *) say "已取消"; return 0 ;; esac
+  fi
+  do_remove || { err "$n 移除失败"; return 1; }
+  [ -f "$ENABLED_FILE" ] && sed -i "\|^[[:space:]]*${n}[[:space:]]*$|d" "$ENABLED_FILE"
+  log "remove $n ok"
+}
+
+cmd_enable() {
+  local n="${1:-}"; [ -n "$n" ] || { err "用法: local-tools enable <名字>"; return 1; }
+  [ -f "$RECIPE_DIR/$n.sh" ] || { err "没有名为 $n 的配方"; return 1; }
+  touch "$ENABLED_FILE"
+  is_enabled "$n" || printf '%s\n' "$n" >> "$ENABLED_FILE"
+  say "已启用 $n"
+}
+cmd_disable() {
+  local n="${1:-}"; [ -n "$n" ] || { err "用法: local-tools disable <名字>"; return 1; }
+  [ -f "$ENABLED_FILE" ] && sed -i "\|^[[:space:]]*${n}[[:space:]]*$|d" "$ENABLED_FILE"
+  say "已停用 $n（软件不会删除，用 remove 卸载）"
+}
+
+cmd_log() { [ -f "$LOG_FILE" ] && tail -n "${1:-20}" "$LOG_FILE" || say "暂无日志"; }
+
+cmd_new() { # 生成一份新配方模板
+  local n="${1:-}"; [ -n "$n" ] || { err "用法: local-tools new <名字>"; return 1; }
+  local f="$RECIPE_DIR/$n.sh"
+  [ -e "$f" ] && { err "已存在 $f"; return 1; }
+  cat > "$f" <<'TPL'
+# 新配方模板：按需修改后 `local-tools enable NAME`
+DESC="新工具（GitHub release tarball）"
+KIND=github_bin
+REPO=owner/repo
+ASSET='^tool_.*_linux_amd64\.tar\.gz$'   # 匹配 release 资源名的正则
+FILE_NAME=tool                            # 压缩包里的可执行文件名
+DEST="$HOME/.local/bin/tool"
+# 也可以用 KIND=git（需要 REPO、DIR）或 KIND=npm（需要 PKG）
+# 或自定义 recipe_install / recipe_update / recipe_remove / recipe_version / recipe_installed 函数
+TPL
+  say "已创建模板：$f"
+}
+
+cmd_help() { cat <<'EOH'
+local-tools — 管理/更新不由 apt 维护的用户级软件
+
+用法：
+  local-tools list                 列出全部配方（启用/安装状态、版本、说明）
+  local-tools update [名字 …]      更新指定软件；不带名字 = 更新所有已启用的
+  local-tools install <名字>       安装（并启用）
+  local-tools remove <名字>        卸载（并停用）     -y 跳过确认
+  local-tools enable <名字>        加入更新列表
+  local-tools disable <名字>       移出更新列表（不删软件）
+  local-tools new <名字>           创建一份新的配方模板
+  local-tools log [行数]           查看更新日志
+  local-tools help                 显示本帮助
+
+文件位置：
+  配置目录   ~/.config/local-tools
+  启用列表   ~/.config/local-tools/enabled.conf   （每行一个配方名，# 注释）
+  配方目录   ~/.config/local-tools/recipes/*.sh   （新增软件 = 放一个 .sh）
+  版本状态   ~/.local/share/local-tools/versions/
+  日志       ~/.local/share/local-tools/local-tools.log
+
+环境变量：GITHUB_TOKEN（可选，避免 GitHub API 匿名限流）
+EOH
+}
+
+YES=0
+while [ $# -gt 0 ]; do case "$1" in -y|--yes) YES=1; shift;; *) break;; esac; done
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  list|ls) cmd_list ;;
+  update|up) cmd_update "$@" ;;
+  install) cmd_install "$@" ;;
+  remove|rm) cmd_remove "$@" ;;
+  enable) cmd_enable "$@" ;;
+  disable) cmd_disable "$@" ;;
+  new) cmd_new "$@" ;;
+  log) cmd_log "$@" ;;
+  help|-h|--help) cmd_help ;;
+  *) err "未知命令: $cmd"; cmd_help; exit 2 ;;
+esac

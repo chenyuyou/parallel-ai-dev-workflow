@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# tldr-update — 手动更新 tldr 页面缓存
+# （本机 tealdeer 1.6.1 的 `tldr --update` 会报 "invalid Zip archive"，这里用 curl + unzip 替代）
+set -euo pipefail
+URL="https://github.com/tldr-pages/tldr/releases/latest/download/tldr-pages.en.zip"
+BASE="${XDG_CACHE_HOME:-$HOME/.cache}/tealdeer"
+DEST="$BASE/tldr-pages"
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+echo "下载 tldr 页面 …"
+curl -fsSL --max-time 180 -o "$tmp/en.zip" "$URL"
+unzip -qo "$tmp/en.zip" -d "$tmp/x"
+[ -f "$tmp/x/common/tar.md" ] || { echo "下载内容不完整，已放弃" >&2; exit 1; }
+mkdir -p "$tmp/new/pages"
+for d in "$tmp"/x/*/; do [ -d "$d" ] && mv "$d" "$tmp/new/pages/$(basename "$d")"; done
+rm -rf "$DEST"; mv "$tmp/new" "$DEST"
+echo "tldr 页面已更新：$(find "$DEST/pages" -name '*.md' | wc -l) 个页面"

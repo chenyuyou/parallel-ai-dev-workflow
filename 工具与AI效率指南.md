@@ -1,0 +1,329 @@
+# T460 工具与 AI 效率指南
+
+> 本文件在 `~/Documents/工具与AI效率指南.md`，随时用 `guide` 命令（= `glow -p` 分页查看）打开。
+> 最后更新：2026-12-20
+
+---
+
+## 0. 一页速查
+
+| 我想… | 命令 / 按键 |
+|---|---|
+| 更新所有非 apt 软件 | `local-tools update` |
+| 看装了哪些用户级软件 | `local-tools list` |
+| 装 / 删某个软件 | `local-tools install <名字>` / `local-tools remove <名字>` |
+| 搜索历史命令 | `Ctrl-R`（atuin，模糊 + 上下文） |
+| 在文件里模糊找文件 | `Ctrl-T`（fzf） |
+| Tab 补全变成 fzf 菜单 | 打一半按 `Tab`（fzf-tab） |
+| 跳目录 | `z 片段` / `zi`（zoxide） |
+| 给项目开 AI 工作台 | `ai-tmux [目录] [工具…]` |
+| tmux 切换/杀 会话窗口 | 前缀 `Ctrl-a` 再按 `F`（tmux-fzf） |
+| tmux 里临时开终端 / 看 README | `Ctrl-a e` / `Ctrl-a g` |
+| tmux 保存 / 恢复会话 | `Ctrl-a Ctrl-s` / `Ctrl-a Ctrl-r`（每 10 分钟也自动保存） |
+| 看本指南 | `guide` |
+| 学新装工具（Flameshot/OCRmyPDF/ffmpeg/uv/restic…） | `guide2` |
+
+---
+
+## 1. local-tools：非 apt 软件管家
+
+apt 只管系统源里的软件；像 glow、atuin、fzf-tab、claude code、codex、agy、cc-switch 这些是用户级安装的，统一由 `local-tools` 管理（脚本在 `~/.local/bin/local-tools`）。
+
+### 常用命令
+
+```bash
+local-tools list                        # 全部软件：启用●/停用○、是否已安装、版本、说明
+local-tools update                      # 更新所有已启用的软件
+local-tools update glow atuin           # 只更新指定的几个
+local-tools install <名字>              # 安装（并自动加入启用列表）
+local-tools remove <名字>               # 卸载（会问一次确认）
+local-tools remove -y <名字>            # 不确认直接卸载
+local-tools enable <名字>               # 加入"自动更新"列表（不安装）
+local-tools disable <名字>              # 移出更新列表（不删除软件）
+local-tools new <名字>                  # 生成一份新配方模板
+local-tools log [行数]                  # 看更新日志
+local-tools help
+```
+
+**enable/disable 和 install/remove 的区别**：`enable` 只是“要不要参与 `local-tools update`”，`install/remove` 才是真正装/删。
+
+### 当前软件（已启用）
+
+| 名字 | 类型 | 说明 |
+|---|---|---|
+| glow | GitHub release | 终端 Markdown 渲染（`glow 文件.md`、`glow -p` 分页） |
+| atuin | GitHub release | shell 历史搜索（Ctrl-R） |
+| fzf-tab | git 仓库 | zsh 补全菜单换成 fzf |
+| codex | npm 全局包 | OpenAI Codex CLI |
+| claude | npm 全局包 | Claude Code CLI |
+| cc-switch | GitHub release（AppImage） | Claude/Codex 账号与供应商切换 |
+| agy | 自定义（Google 官方 tarball） | Google Antigravity CLI |
+
+另有 `node`（Node.js 22 LTS，自定义脚本），**默认停用**：`npm` 用它，但 `codex/claude` 换 node 版本影响面大，需要时 `local-tools enable node` 再更新。
+
+### 文件位置
+
+```
+~/.config/local-tools/recipes/*.sh    配方（每种软件一个文件，可随意增删）
+~/.config/local-tools/enabled.conf    启用列表（每行一个名字）
+~/.local/share/local-tools/versions/  已更新到的版本记录（用来判断“已是最新”）
+~/.local/share/local-tools/local-tools.log  更新日志
+```
+
+### 新增一个软件（三步）
+
+1. 生成模板：`local-tools new lazygit`
+2. 编辑 `~/.config/local-tools/recipes/lazygit.sh`。内置四种类型，按软件的发布方式选：
+
+```bash
+# ① GitHub Release 压缩包（最常用）
+DESC="终端 Git 界面"
+KIND=github_bin
+REPO=jesseduffield/lazygit                              # GitHub owner/repo
+ASSET='^lazygit_.*_Linux_x86_64\.tar\.gz$'              # 匹配 release 附件名的正则
+FILE_NAME=lazygit                                       # 压缩包里的可执行文件名
+DEST="$HOME/.local/bin/lazygit"                         # 最终安装位置
+
+# ② git 仓库（克隆后 pull 更新）
+KIND=git
+REPO=owner/repo
+DIR="$HOME/.local/share/xxx"
+
+# ③ npm 全局包（npm install -g 包@latest）
+KIND=npm
+PKG='@scope/name'
+
+# ④ 自定义：自己写 recipe_install / recipe_update / recipe_remove /
+#    recipe_version / recipe_installed 函数（参考 recipes/agy.sh、node.sh）
+```
+
+3. 安装：`local-tools install lazygit`；以后想让它不参与自动更新：`local-tools disable lazygit`。
+
+想删掉一个配方：直接 `rm ~/.config/local-tools/recipes/<名字>.sh`（软件本体用 `local-tools remove <名字>` 卸）。
+
+### （可选）每周自动更新
+
+本次没有启用自动运行。需要时执行下面命令即可开启 systemd 用户定时器（每周一 10:00，开机错过会补跑）：
+
+```bash
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/local-tools-update.service <<'EOS'
+[Unit]
+Description=Update user-level tools (local-tools)
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/local-tools update
+EOS
+cat > ~/.config/systemd/user/local-tools-update.timer <<'EOS'
+[Unit]
+Description=Weekly local-tools update
+[Timer]
+OnCalendar=Mon 10:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOS
+systemctl --user daemon-reload
+systemctl --user enable --now local-tools-update.timer
+systemctl --user list-timers | grep local-tools     # 确认
+journalctl --user -u local-tools-update -n 30       # 看结果
+```
+
+不想手动打字：直接让我（Claude）帮你开即可。
+
+---
+
+## 2. zsh 与命令行工具
+
+### 按键
+
+| 按键 | 作用 |
+|---|---|
+| `Ctrl-R` | atuin 历史搜索（模糊、按目录/时间过滤；`↑↓` 选，`Enter` 执行，`Tab` 改后再编辑） |
+| `Ctrl-T` | fzf 文件选择（选中的路径插到命令行） |
+| `Tab` | fzf-tab 补全菜单：选项带预览，`Tab`/`Shift-Tab` 多选，直接输入过滤 |
+| 输入前缀后 `↑`/`↓` | 只搜索以当前输入开头的历史（`COMPLETE_IN_WORD` 光标可停在中间补全） |
+| `Ctrl-X Ctrl-?` 等 | zsh 自带；`fzf-tab-debug` 在 `Ctrl-X .` |
+
+### 工具与别名
+
+| 命令 | 实际工具 | 说明 |
+|---|---|---|
+| `ls` `ll` `la` `lt` | eza | 彩色列表、带 git 状态；`lt` 按修改时间 |
+| `cat` / `bat` | bat（batcat 别名） | 语法高亮；配置在 `~/.config/bat/config` |
+| `rg` | ripgrep | 配置在 `~/.config/ripgrep/config`：smart-case、含隐藏文件、忽略 node_modules/.git/__pycache__ |
+| `fd` | fd-find（fdfind 别名） | 找文件，比 find 顺手 |
+| `z 片段` / `zi` | zoxide | `z proj` 跳到最近常去的 `~/.../project`；`zi` 交互选 |
+| `top` | btop | 资源监控（`htop` 也在） |
+| `glow 文件.md` | glow | 终端渲染 Markdown；`glow -p` 分页 |
+| `ocr 图片` | tesseract（chi_sim+eng） | 识别图片文字到剪贴板/终端 |
+| `open 文件/链接` | xdg-open | 类似 macOS 的 open |
+| `pbcopy` / `pbpaste` | xclip | 读写系统剪贴板（tmux `y` 复制也走 xclip） |
+| `direnv` | direnv | 在项目目录放 `.envrc`（如 `export API_KEY=...`）进目录自动加载 |
+
+atuin 数据在 `~/.atuin/data/history.db`（已导入 bash 历史）；zsh 新命令会自动记录。
+
+---
+
+## 3. tmux（为多 AI 并行而调）
+
+tmux 已装（3.4），配置 `~/.tmux.conf`（旧版备份 `~/.tmux.conf.bak-2026-12-20`）。**前缀键是 `Ctrl-a`**（不是默认 Ctrl-b）。
+
+### 按键表
+
+| 按键 | 作用 |
+|---|---|
+| `Ctrl-a` `|` / `-` | 左右 / 上下分屏（都在当前目录） |
+| `Ctrl-a` `c` | 新窗口（当前目录） |
+| `Ctrl-a` `h j k l` 或方向键 | 切窗格 |
+| `Alt+←` / `Alt+→` | 直接切上一个/下一个窗口（不用前缀） |
+| `Ctrl-a` `z` | 当前窗格全屏/还原（内置） |
+| `Ctrl-a` `S` | 新建命名会话；`Q` 关会话；`r` 重命名窗口；`d` 断开（内置） |
+| `Ctrl-a` `x` | 关窗格（内置，会确认） |
+| `Ctrl-a` `[` | 复制模式：`v` 开始选，`y` 复制到系统剪贴板（vim 键位） |
+| `Ctrl-a` `e` | **弹窗终端**（当前目录，退出即关） |
+| `Ctrl-a` `g` | **弹窗用 glow 看当前目录 README.md / 第一个 .md** |
+| `Ctrl-a` `t` | 弹窗跑 btop |
+| `Ctrl-a` `F` | **tmux-fzf 菜单**：fzf 切换/杀掉 会话、窗口、窗格（`Tab` 多选） |
+| `Ctrl-a` `Ctrl-s` / `Ctrl-r` | resurrect：手动**保存** / **恢复**会话快照 |
+| `Ctrl-a` `I` / `U` | TPM：安装 / 更新插件 |
+
+### 已装插件（`~/.tmux/plugins/`，TPM 管理）
+
+- **tpm** — 插件管理器（`~/.tmux.conf` 末尾 `set -g @plugin ...` 添加，`Ctrl-a I` 安装）
+- **tmux-resurrect** + **tmux-continuum** — 会话持久化：每 10 分钟自动保存，tmux 服务器重启后自动恢复（重开窗口、窗格布局、各窗格工作目录、最近屏幕内容）。快照在 `~/.local/share/tmux/resurrect/`。AI 工具本身不会被自动重启，恢复的是 shell 和布局（需重新输入 `claude`/`codex`/`agy`，或 `codex resume --last`、`claude -c`、`agy -c` 接着聊）。
+- **tmux-fzf** — `Ctrl-a F` 模糊管理一切；依赖 fzf
+- 窗口活动/响铃高亮：`monitor-activity`、`monitor-bell` 已开，后台窗格有输出或响铃时窗口名变色提示
+
+### ai-tmux：一键 AI 工作台
+
+```bash
+ai-tmux                          # 当前目录：开 3 个窗格 claude / codex / agy
+ai-tmux ~/proj                   # 指定项目目录（会话名 ai-<目录名>）
+ai-tmux ~/proj claude            # 只开一个 claude（全屏）
+ai-tmux -n 客户A ~/proj claude codex   # 自定义会话名 + 工具
+ai-tmux -d ~/proj                # 后台创建不进入，打印会话名
+```
+
+- 在 tmux 里执行会 `switch-client` 切过去，不会嵌套；在普通终端里执行会 `attach`
+- 同一目录/会话名再次执行会直接进入已有会话，不会重复创建
+- 配合 `Ctrl-a h/j/k/l` 在三个 agent 间切换，`Ctrl-a z` 临时放大某一个
+
+### ai-alert：AI 需要你时提醒
+
+已经接好两个自动钩子：
+
+- **Claude Code**：`~/.claude/settings.local.json` 里的 `Notification`（需要你授权/输入）和 `Stop`（回合结束）钩子 → 调 `ai-alert claude`
+- **Codex**：`~/.codex/config.toml` 的 `notify = ["/home/<用户名>/.local/bin/ai-alert", "codex"]`（回合完成时触发）
+
+触发效果：① tmux 状态栏弹出 `🔔 codex · …` 消息 ② 对应**窗口名高亮橙色**（切回该窗口自动恢复）③ 桌面通知（Cinnamon 右上角）。这样三个 agent 并行时不需要一直盯着，谁完成/要授权了一目了然。
+
+AGY 目前没有找到官方 hook 配置项，可在它跑完后手动：`ai-alert agy "agy 任务完成"`。
+
+手动测试：
+```bash
+echo '{"hook_event_name":"Notification","message":"测试提醒"}' | ai-alert claude
+ai-alert codex '{"type":"agent-turn-complete","last-assistant-message":"测试完成"}'
+```
+注意：cc-switch 切换供应商时可能重写 `~/.codex/config.toml`；若提醒失效，检查 `notify = [...]` 那一行还在不在。
+
+---
+
+## 4. AI 工具高效用法
+
+当前已装：`claude`（Claude Code）、`codex`（OpenAI Codex CLI）、`agy`（Google Antigravity CLI），以及 `cc-switch`（账号/供应商切换）。Claude 的 API 走本机 `127.0.0.1:15721` 代理，由 cc-switch 管理——**不要手改 `~/.claude/settings.json` 里的 env**，要换账号/供应商在 cc-switch 界面里切。
+
+### 4.1 Claude Code
+
+```bash
+claude                       # 进入当前项目的交互会话
+claude -c                    # 继续最近一次会话
+claude -r                    # 从历史会话里选一个恢复（/resume 同效）
+claude -p "解释这个函数"      # 单次非交互，适合脚本/管道
+claude --permission-mode plan  # 只读规划模式：只分析不改文件，先看方案
+claude -w 功能A              # 在独立 git worktree 里干活（并行不撞车）
+claude --bg "跑一遍测试并修复"  # 后台会话；claude agents 列表 / attach / logs / stop / rm
+```
+
+交互内常用：`/help` 看全部斜杠命令；`/clear` 清空上下文开新话题；`/compact` 压缩长对话省 token；项目根放 `CLAUDE.md` 写项目约定（技术栈、测试命令、禁区），每次自动加载。
+
+### 4.2 Codex
+
+```bash
+codex                        # 进入交互会话
+codex resume --last          # 继续最近一次会话
+codex resume                 # 从列表选历史会话
+codex exec "任务描述"         # 非交互执行（别名 codex e）
+codex review                 # 非交互代码审查
+codex --worktree             # 在受管 git worktree 里打开会话
+codex fork --last            # 从上次会话分叉一个新会话（试不同方案）
+codex agents                 # 会话/agent 管理界面
+codex doctor                 # 诊断安装、登录、配置
+```
+
+配置在 `~/.codex/config.toml`（模型、推理强度、MCP 工具、notify 提醒）。模型复杂任务可提高 reasoning effort；cc-switch 可切换 OpenAI 账号/供应商。
+
+### 4.3 AGY（Antigravity CLI）
+
+```bash
+agy                          # 交互会话
+agy -c                       # 继续最近一次会话
+agy -r <会话ID>              # 恢复指定会话（agy conversations list 查看）
+agy -p "任务描述"             # 单次非交互
+agy --mode plan "任务"        # 只读规划模式（accept-edits / auto / plan）
+agy --effort high            # 推理强度 none|low|medium|high|xhigh|max
+agy usage                    # 看账号额度用量
+agy conversations            # 管理保存的会话（list/clean/compact）
+agy models                   # 列出可用模型
+agy mcp / agy plugin         # 管理 MCP 与插件
+```
+
+⚠️ agy 之前出现过 `User location is not supported`：那是出口 IP 被 Google 地区限制，换 Clash 节点（避开港澳/共享机场节点）即可，不是软件问题。
+
+### 4.4 让三个工具配合的高效套路
+
+1. **一项目一会话**：`cd ~/proj && ai-tmux` → claude / codex / agy 各占一窗格，同一目录互不干扰（`Ctrl-a h/j/k/l` 切换）。
+2. **同一问题三选一**：三个窗格喂同一个需求，比较谁方案/代码更好；把胜出的结论复制给另一个工具实现或审查。
+3. **交叉审查**：Claude 写完，切到 codex 窗格 `codex review`；反之亦然。自己写东西时，`git diff > /tmp/d.txt` 然后让任意一个工具读 `/tmp/d.txt` 审查。
+4. **同一仓库并行改代码**：不要让两个 agent 同时改同一个工作区，用 `claude -w` / `codex --worktree` 各开一个 worktree，完后自己合并。
+5. **先规划后动手**：大改动先 `claude --permission-mode plan` 或 `agy --mode plan`，方案满意再执行；每个可运行的小步就 `git commit`，方便回滚。
+6. **长任务放后台 + 提醒**：`claude --bg ...`，或者就在 tmux 窗格里跑然后切去干别的；ai-alert 会在完成/需授权时高亮窗口 + 桌面通知。
+7. **窗格间传内容**：`Ctrl-a [` 进复制模式，`v` 选中 `y` 复制到系统剪贴板，在另一窗格 `pbpaste` 或粘贴（`Ctrl-Shift-V`）即可。文件比粘贴更可靠：让一个工具把结果写到 `out.md`，另一个直接读文件。
+8. **省 token / 省额度**：换话题用 `/clear`，长对话用 `/compact`；简单查询用 `-p` 单次；用 `agy usage` 关注配额，按需在 cc-switch 切换供应商。
+9. **安全**：`--dangerously-skip-permissions` / `--dangerously-bypass-approvals-and-sandbox` 只在你完全信任的隔离环境用；把 API key 放 `.envrc`（direnv）或 cc-switch，不要写进 prompt 或仓库。
+
+### 4.5 常见问题排查
+
+| 现象 | 排查 |
+|---|---|
+| `local-tools update` 某个失败 | `local-tools log` 看原因（网络/限流，稍后重试）；设置 `GITHUB_TOKEN` 可避免 GitHub API 匿名限流 |
+| tmux 提醒不高亮 | 工具必须是在 tmux 会话里启动的；`echo $TMUX_PANE` 非空；见上文手动测试 |
+| Claude 认证/连接报错 | 看 cc-switch 是否在运行（代理端口 15721）、当前选中的供应商 |
+| agy 地区不支持 | 换 Clash 出口节点 |
+| tmux 重开没恢复会话 | 确认 `~/.tmux/plugins/tmux-resurrect` 存在；`Ctrl-a Ctrl-r` 手动恢复 |
+
+---
+
+## 5. 文件地图
+
+| 路径 | 内容 |
+|---|---|
+| `~/.local/bin/` | 用户级可执行：local-tools、ai-tmux、ai-alert、md-popup、glow、atuin、claude、codex、agy、cc-switch.AppImage … |
+| `~/.config/local-tools/` | local-tools 配方与启用列表 |
+| `~/.local/share/local-tools/` | 版本记录与日志 |
+| `~/.local/node/` | Node.js 22（npm/codex/claude 依赖） |
+| `~/.zshrc`、`~/.bash_aliases`、`~/.inputrc` | shell 配置 |
+| `~/.config/bat/`、`~/.config/ripgrep/` | bat、rg 配置 |
+| `~/.tmux.conf`、`~/.tmux/plugins/` | tmux 配置与插件 |
+| `~/.local/share/tmux/resurrect/` | tmux 会话快照 |
+| `~/.claude/settings.local.json`、`~/.claude/settings.json` | Claude 钩子（本地） / cc-switch 管理的环境 |
+| `~/.codex/config.toml` | Codex 配置（含 notify 提醒） |
+| `~/.config/autostart/`、`~/.xprofile` | 自启动与输入法环境 |
+
+---
+
+## 6. 新装工具入门教程
+
+2026-12-20 新装的一批工具——Flameshot、CopyQ、Zathura、PDF Arranger、OCRmyPDF、ffmpeg、JetBrainsMono Nerd Font、uv、shellcheck、git-delta、lazygit、tldr、restic——的上手教程与 4 周练习计划在独立文件：
+
+- 命令 **`guide2`** 打开（`~/Documents/新装工具入门教程.md`）

@@ -46,3 +46,8 @@
 - 新增 `macOS-cmux配套工具集安装与实战教程.md` 与 `Linux-Mint配套工具集安装与实战教程.md`（方案 A：`apt` 底座 + 官方最新版），覆盖 `lazygit`、`git-delta`、`uv`、`zoxide`、`fzf`（含 Mint 22 旧版 0.44 避坑）、`ripgrep`、`glow`、`xclip`、`libnotify-bin`、`mosh` 及完整科研演练闭环。
 - 升级 `scripts/tmux.conf`：补齐 `setw -g mode-keys vi`、`set -g set-clipboard on` 与 `MouseDragEnd1Pane` 自动写入 X11 剪贴板（分屏不串竖线、松手即复制，且在无 DISPLAY 的远端 SSH 服务器自动兼容 OSC 52）。
 - 同步更新 `README.md` 顶部导航入口。
+
+## 11. 新增 Linux Mint 本机工具栈文档与 mint-tools 脚本
+- 新增 `工具与AI效率指南.md`：T460 / Linux Mint 日常工具栈——`local-tools` 非 apt 软件管家（配方机制、增删软件）、zsh/atuin/fzf-tab/zoxide/bat/ripgrep 等按键与小工具、tmux 3.4 插件（resurrect/continuum/tmux-fzf）与弹窗、`ai-tmux`/`ai-alert` 多 Agent 工作台与提醒、`claude`/`codex`/`agy` 常用命令与协作套路。
+- 新增 `新装工具入门教程.md`：Flameshot、CopyQ、Zathura、PDF Arranger、OCRmyPDF、ffmpeg、JetBrainsMono Nerd Font、uv、shellcheck、tldr（含 `tldr-update` 替代更新）、git-delta、lazygit、restic 的上手教程与 4 周练习计划。
+- 新增 `scripts/mint-tools/`：`local-tools` 及配方（glow、atuin、fzf-tab、codex、claude、cc-switch、agy、node、uv、lazygit）、`ai-tmux`、`ai-alert`、`md-popup`、`tldr-update`、增强版 `tmux.conf`、Claude hooks 示例与安装说明。
