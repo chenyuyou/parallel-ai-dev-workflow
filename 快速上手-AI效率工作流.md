@@ -46,7 +46,7 @@
 |---|---|
 | 搜索历史命令 | `Ctrl-R`（atuin） |
 | 找文件插入命令行 | `Ctrl-T`（fzf） |
-| Tab 补全菜单 | `Tab`（fzf-tab，带预览） |
+| Tab 补全菜单（目录/中文都可） | `cd ` 后按 `Tab`（fzf-tab 带预览）→ `↓`/`Tab` 下移、`↑`/`Shift-Tab` 上移 → `Enter` 直接执行；`Ctrl+Space` 多选 |
 | 跳目录 | `z 关键字` / `zi` |
 | 看漂亮目录 | `ll` / `la` / `lt` / `eza --icons --tree` |
 | 看 Markdown | `glow -p 文件.md` |

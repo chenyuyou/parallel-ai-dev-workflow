@@ -142,7 +142,7 @@ journalctl --user -u local-tools-update -n 30       # 看结果
 |---|---|
 | `Ctrl-R` | atuin 历史搜索（模糊、按目录/时间过滤；`↑↓` 选，`Enter` 执行，`Tab` 改后再编辑） |
 | `Ctrl-T` | fzf 文件选择（选中的路径插到命令行） |
-| `Tab` | fzf-tab 补全菜单：选项带预览，`Tab`/`Shift-Tab` 多选，直接输入过滤 |
+| `Tab` | fzf-tab 补全菜单：输入 `cd ` 后按 `Tab` 弹出目录列表（带预览，中文可直接过滤）；`↓`/`Tab` 向下、`↑`/`Shift-Tab` 向上，`Enter` 选中并直接执行，`Ctrl+Space` 多选 |
 | 输入前缀后 `↑`/`↓` | 只搜索以当前输入开头的历史（`COMPLETE_IN_WORD` 光标可停在中间补全） |
 | `Ctrl-X Ctrl-?` 等 | zsh 自带；`fzf-tab-debug` 在 `Ctrl-X .` |
 
