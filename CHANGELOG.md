@@ -51,3 +51,7 @@
 - 新增 `工具与AI效率指南.md`：T460 / Linux Mint 日常工具栈——`local-tools` 非 apt 软件管家（配方机制、增删软件）、zsh/atuin/fzf-tab/zoxide/bat/ripgrep 等按键与小工具、tmux 3.4 插件（resurrect/continuum/tmux-fzf）与弹窗、`ai-tmux`/`ai-alert` 多 Agent 工作台与提醒、`claude`/`codex`/`agy` 常用命令与协作套路。
 - 新增 `新装工具入门教程.md`：Flameshot、CopyQ、Zathura、PDF Arranger、OCRmyPDF、ffmpeg、JetBrainsMono Nerd Font、uv、shellcheck、tldr（含 `tldr-update` 替代更新）、git-delta、lazygit、restic 的上手教程与 4 周练习计划。
 - 新增 `scripts/mint-tools/`：`local-tools` 及配方（glow、atuin、fzf-tab、codex、claude、cc-switch、agy、node、uv、lazygit）、`ai-tmux`、`ai-alert`、`md-popup`、`tldr-update`、增强版 `tmux.conf`、Claude hooks 示例与安装说明。
+
+## 12. 可选体验：Zellij
+- `scripts/mint-tools/recipes/zellij.sh`：Zellij 0.46.1 静态 musl 包配方（`local-tools install zellij`）。
+- `工具与AI效率指南.md` 新增「Zellij（可选体验）」：复用仓库 `scripts/ai-pair.kdl` 布局（左 `agy` / 右 `codex-review`），`zai` 一键启停，与 tmux 共存。
