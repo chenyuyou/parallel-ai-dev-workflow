@@ -10,6 +10,7 @@
 > Linux Mint 本机日常工具栈与 AI 效率总览：**[工具与AI效率指南.md](./工具与AI效率指南.md)**（`local-tools` 非 apt 软件管家、zsh/atuin/fzf-tab/zoxide、tmux 插件与 `ai-tmux`/`ai-alert`、Claude/Codex/AGY 协作套路）。
 > 新装工具动手教程：**[新装工具入门教程.md](./新装工具入门教程.md)**（Flameshot、CopyQ、Zathura、PDF Arranger、OCRmyPDF、ffmpeg、Nerd Font、uv、shellcheck、tldr、git-delta、lazygit、restic，附 4 周练习计划）。
 > 上述两文配套脚本：**[scripts/mint-tools/](./scripts/mint-tools/)**（`local-tools` 管家 + 配方、`ai-tmux`、`ai-alert`、`md-popup`、`tldr-update`、增强版 `tmux.conf`）。
+> 30 分钟速成实践（推荐从这里开始）：**[快速上手-AI效率工作流.md](./快速上手-AI效率工作流.md)**（一页速查表、Zellij `zai`/`zaip` 与 tmux `ai-tmux` 工作流、Claude/Codex/AGY 三件套配合、故障速查）。
 > 互动演示：`extras/tmux-three-layers.html`（浏览器打开，可操作 Session / Window / Pane）。
 
 ---

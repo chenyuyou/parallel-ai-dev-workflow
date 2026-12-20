@@ -22,6 +22,7 @@
 | tmux 保存 / 恢复会话 | `Ctrl-a Ctrl-s` / `Ctrl-a Ctrl-r`（每 10 分钟也自动保存） |
 | 看本指南 | `guide` |
 | 学新装工具（Flameshot/OCRmyPDF/ffmpeg/uv/restic…） | `guide2` |
+| 30 分钟速成：AI 工作流（Zellij/tmux/三件套） | `start` |
 
 ---
 
@@ -341,3 +342,9 @@ agy mcp / agy plugin         # 管理 MCP 与插件
 2026-12-20 新装的一批工具——Flameshot、CopyQ、Zathura、PDF Arranger、OCRmyPDF、ffmpeg、JetBrainsMono Nerd Font、uv、shellcheck、git-delta、lazygit、tldr、restic——的上手教程与 4 周练习计划在独立文件：
 
 - 命令 **`guide2`** 打开（`~/Documents/新装工具入门教程.md`）
+
+---
+
+## 7. 快速上手上车
+
+想最快跑起来、少看长文：命令 **`start`** 打开《快速上手：AI 效率工作流》（`~/Documents/快速上手-AI效率工作流.md`）——一页速查表 + 5 分钟走通第一条 `zai` 工作流 + AI 三件套配合套路 + 故障速查。

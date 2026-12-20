@@ -61,3 +61,7 @@
 - 配合 zsh 函数 `zai3 [会话名]` 一键启动；`工具与AI效率指南.md` 的 Zellij 小节更新为 `ai-pair`（`zai`）/ `ai-trio`（`zai3`）两种布局。
 - 调整（同日）：`ai-trio.kdl` 由三栏改为**两栏**——左 `codex` 50%、右 `agy` 50%（去掉 `claude`）；`zai3` 命令与文件名保持不变。
 - 布局改名为 `zai`：`scripts/ai-trio.kdl` → `scripts/zai.kdl`（布局名 `zai`），zsh 函数 `zai` 直接启动两栏 `codex` | `agy`；原 `ai-pair` 布局与 `scripts/ai-pair.kdl` 保持不变，改用 `zaip` 函数启动。
+
+## 14. 快速上手教程（AI 效率工作流）
+- 新增 `快速上手-AI效率工作流.md`：一页速查表（打开工作台 / 离开回来 / 快捷键 / 日常命令）、5 分钟走通 `zai` 两栏 Zellij 工作流、Zellij 手册（`zai`/`zaip`、模式按键、会话管理、提醒）、tmux 手册、Claude/Codex/AGY 命令对照与四个协作套路、文档工具速查、每周维护与故障排查。
+- `工具与AI效率指南.md` 顶部速查表与第 7 节、`README.md` 顶部导航加入入口。
