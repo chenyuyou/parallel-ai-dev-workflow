@@ -88,6 +88,48 @@ ai-tmux ~/demo-ai
 
 > 结论：**桌面本地优先用 Zellij（`zai`/`zaip`），SSH 到服务器/需要 tmux 生态时用 tmux（`ai-tmux`）**。两套可以同时开，互不干扰。
 
+### 1.1 Tab 补全：输入就弹候选，Enter 直接执行（zsh-autocomplete）
+
+> 当前 Mint 的 zsh 用 **zsh-autocomplete**（旧的 fzf-tab 已停用）。它属于 shell 层，Ghostty / tmux / Zellij 里都一样生效；前提是**终端启动的必须是 zsh**。
+
+**0）前提：Ghostty 要启动 zsh（本机已修好）**
+
+- 之前桌面会话的环境变量 `SHELL` 还是旧的 `/bin/bash`，Ghostty 默认优先读 `$SHELL`，所以它启动的是 bash，zsh 配置全都没加载。
+- 已修复：`~/.config/ghostty/config` 顶部加了 `command = /usr/bin/zsh`；`~/.zshrc` 加了 `export SHELL=/usr/bin/zsh`。
+- 改完后按 `Ctrl+Shift+,` 重载配置，或**重启 Ghostty**；已经在跑的旧标签页敲 `exec zsh` 切到 zsh。
+- 在 Ghostty 里验证：
+  ```bash
+  echo "$TERM / $SHELL"   # 应显示：xterm-ghostty / /usr/bin/zsh
+  bindkey '^I'            # 应显示："^I" menu-select
+  ```
+
+**1）用法：以选中中文目录 `论文/` 为例**
+
+假设当前目录下有 `notes/`、`数据/`、`论文/`：
+
+| 步骤 | 你做什么 | 屏幕发生什么 |
+|---|---|---|
+| ① | 输入 `cd `（空格，先别按别的键） | 下方**自动列出** `notes/ 数据/ 论文/`（不用按 Tab） |
+| ② | 可选：继续打字过滤，比如 `cd 论` | 候选自动收敛为 `论文/`（中文直接打，不用切输入法也能按拼音? 不，直接中文） |
+| ③ | 按 `Tab`（或 `Shift+Tab`） | 进入补全菜单（menu-select），当前候选高亮 |
+| ④ | 按 `↓`/`↑` 移动（菜单里 `Tab`/`Shift+Tab` 也行） | 高亮跟着移动（`Shift+Tab` 反向） |
+| ⑤ | 按 `Enter` | **直接执行** `cd 论文/`，进入目录 |
+
+- 不按 Tab 也可以：候选自动显示时直接按 `↓` 会进入候选列表（zsh-autocomplete 默认），再 `Enter` 执行。
+- 菜单里 `Ctrl+Space` 加选多个候选；`Esc` 取消退出菜单。
+- 同样适用于命令、文件名：`git `、`ls `、`python `、`glo`→`glow` 等都会自动弹候选。
+- 不冲突的旧快捷键仍然有效：`Ctrl-T` 用 fzf 找文件；`Ctrl-R` 用 atuin 搜历史命令。
+- 想换回 fzf-tab：按 `~/.zshrc` 里的注释切换（取消 fzf-tab 与 fzf completion.zsh 的注释，注释掉 zsh-autocomplete 那几行），然后 `exec zsh`。
+
+**3 秒自检（在 Ghostty 里）**
+
+```bash
+echo "$TERM / $SHELL"   # xterm-ghostty / /usr/bin/zsh
+bindkey '^I'            # "^I" menu-select
+cd                      # 候选自动出现在下方 → Tab → ↓ → Enter
+```
+若不弹候选：确认上面两条输出；旧标签页先 `exec zsh`；仍不对就看文末「故障速查」。
+
 ---
 
 ## 2. Zellij 手册（本机主力）

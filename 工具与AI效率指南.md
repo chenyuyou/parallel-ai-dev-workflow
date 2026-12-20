@@ -147,6 +147,14 @@ journalctl --user -u local-tools-update -n 30       # 看结果
 | 输入前缀后 `↑`/`↓` | 只搜索以当前输入开头的历史（`COMPLETE_IN_WORD` 光标可停在中间补全） |
 | `Ctrl-X Ctrl-?` 等 | zsh 自带；`fzf-tab-debug` 在 `Ctrl-X .` |
 
+#### 补全（zsh-autocomplete）与 Ghostty 启动 zsh
+
+- **输入即弹候选**：打 `cd `（或 `git `、文件名等）会在下方自动列出候选；中文直接打过滤（`cd 论` → `论文/`）。
+- **选目录/文件**：`Tab` 或 `Shift+Tab` 进入补全菜单（menu-select）→ `↓`/`↑`（或菜单里 `Tab`/`Shift+Tab`）移动 → `Enter` **选中并直接执行**（例：`cd ` → Tab → ↓↓ → Enter 直接进入 `论文/`）；`Ctrl+Space` 加选、`Esc` 取消。也可不按 Tab，自动弹候选时直接按 `↓` 进入列表。
+- **配置位置**：`~/.zshrc` 中 `source ~/.local/share/zsh-plugins/zsh-autocomplete/zsh-autocomplete.plugin.zsh`（移除了 `compinit`），文件末尾：`bindkey '^I' menu-select`、`bindkey '^[[Z' menu-select`、`bindkey -M menuselect '^I' menu-complete`、`bindkey -M menuselect '^[[Z' reverse-menu-complete`、`bindkey -M menuselect '^M' .accept-line`；`~/.zshenv` 有 `skip_global_compinit=1`。local-tools 配方 `zsh-autocomplete` 负责更新。
+- **fzf-tab 已停用**：它的三行配置和 `zsh-autocomplete` 的 source/bindkey 在 `~/.zshrc` 里互为注释，按注释取消/注释后 `exec zsh` 即可切回（`zsh-autosuggestions` 与 fzf 的 `completion.zsh` 同理）。
+- **Ghostty 必须用 zsh 启动**：桌面会话的 `SHELL` 环境变量还是旧的 `/bin/bash`，Ghostty 默认先读 `$SHELL` 再查 passwd，所以曾启动 bash。已修复：`~/.config/ghostty/config` 顶部 `command = /usr/bin/zsh`，`~/.zshrc` 里 `export SHELL=/usr/bin/zsh`。改完按 `Ctrl+Shift+,` 重载或重启 Ghostty；旧标签页 `exec zsh`。验证：`echo "$TERM / $SHELL"` → `xterm-ghostty / /usr/bin/zsh`；`bindkey '^I'` → `"^I" menu-select`。
+
 ### 工具与别名
 
 | 命令 | 实际工具 | 说明 |
