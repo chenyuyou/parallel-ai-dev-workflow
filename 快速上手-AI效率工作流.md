@@ -223,6 +223,7 @@ zellij delete-session --force ai-demo   # 强制删掉某个会话
 | `tldr --update` 报 invalid Zip | 用 `tldr-update` |
 | 终端图标变方块 | 重开终端；Ghostty 可恢复 `~/.config/ghostty/config.bak-2026-12-20` |
 | 更新后某个 CLI 版本怪 | `local-tools update 名字` 重跑；`local-tools log` 看错 |
+| Ghostty 里 `echo $SHELL` 显示 /bin/bash、补全不生效 | 桌面会话的 `SHELL` 仍是旧的 /bin/bash：Ghostty 配置已加 `command = /usr/bin/zsh`，`~/.zshrc` 已 `export SHELL=/usr/bin/zsh`；按 `Ctrl+Shift+,` 重载配置或重启 Ghostty，旧标签页 `exec zsh` |
 
 ---
 

@@ -67,3 +67,4 @@
 - `工具与AI效率指南.md` 顶部速查表与第 7 节、`README.md` 顶部导航加入入口。
 - 2026-12-20：fzf-tab 增加 `zstyle ':fzf-tab:*' accept-line enter`——补全菜单里 Enter 选中后直接执行命令（此前只补全到命令行，需再按一次 Enter）；指南/快速上手同步说明 Tab/Shift-Tab 移动、Ctrl+Space 多选。
 - 2026-12-20：zsh 补全从 fzf-tab 切换为 `zsh-autocomplete`（新增 git 配方 `zsh-autocomplete.sh`）：输入 `cd ` 即自动弹出候选；`Tab`/`Shift+Tab` 进菜单（`menu-select`），方向键移动，`Enter` 直接执行（`menuselect` 绑定 `.accept-line`）；`~/.zshenv` 加 `skip_global_compinit=1`、移除 `compinit`、停用 fzf 的 completion.zsh 与 zsh-autosuggestions；fzf-tab 配置保留为注释，随时可切回。PTY 实测中文目录 `cd ` → Tab → ↓↓ → Enter 直接进入 `论文/`。
+- 2026-12-20：修复 Ghostty 实际启动 bash 的问题（桌面会话 `SHELL=/bin/bash` 为切换 zsh 前的旧环境）：`~/.config/ghostty/config` 加 `command = /usr/bin/zsh`，`~/.zshrc` 加 `export SHELL=/usr/bin/zsh`；PTY 验证（SHELL=/bin/bash + Ghostty zsh 集成注入）自动弹出 / Tab 菜单 / Enter 执行均正常。
