@@ -60,3 +60,4 @@
 - 新增 `scripts/ai-trio.kdl`（同步安装到 `~/.config/zellij/layouts/ai-trio.kdl`）：`agents` 标签三栏并排 `claude` / `codex` / `agy`，另有 `shell` 标签，对应 tmux 的 `ai-tmux`。
 - 配合 zsh 函数 `zai3 [会话名]` 一键启动；`工具与AI效率指南.md` 的 Zellij 小节更新为 `ai-pair`（`zai`）/ `ai-trio`（`zai3`）两种布局。
 - 调整（同日）：`ai-trio.kdl` 由三栏改为**两栏**——左 `codex` 50%、右 `agy` 50%（去掉 `claude`）；`zai3` 命令与文件名保持不变。
+- 布局改名为 `zai`：`scripts/ai-trio.kdl` → `scripts/zai.kdl`（布局名 `zai`），zsh 函数 `zai` 直接启动两栏 `codex` | `agy`；原 `ai-pair` 布局与 `scripts/ai-pair.kdl` 保持不变，改用 `zaip` 函数启动。

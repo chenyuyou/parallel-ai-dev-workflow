@@ -231,10 +231,10 @@ ai-alert codex '{"type":"agent-turn-complete","last-assistant-message":"测试�
 
 - 安装：local-tools 配方 `zellij`（v0.46.1，静态二进制），与 tmux 互不影响——tmux 仍是默认、SSH 和服务器主力。
 - 布局：`~/.config/zellij/layouts/ai-pair.kdl`（来自 parallel-ai-dev-workflow 仓库）—— `work` 标签左 58% 跑 `agy`、右 42% 跑 `codex-review`；`shell` 标签是空 shell。
-- 布局二选一：
-  - `ai-pair`（`zai`）：左 `agy` 实施 / 右 `codex-review` 审稿，`scripts/ai-pair.kdl`
-  - `ai-trio`（`zai3`）：**两栏各半**，左 `codex` 50% / 右 `agy` 50%（`claude` 已移除），`scripts/ai-trio.kdl`，文件在 `~/.config/zellij/layouts/ai-trio.kdl`
-- 启动：在项目目录执行 `zai` 或 `zai3`（zsh 函数；会话名默认 `ai-<目录名>` / `ai3-<目录名>`，也可 `zai 名字` / `zai3 名字`；已有同名会话则直接进入），等价于 `zellij --session 名字 --new-session-with-layout ai-pair|ai-trio`。
+- 两种布局：
+  - `zai`：**两栏各半**，左 `codex` 50% / 右 `agy` 50%，`scripts/zai.kdl`，文件在 `~/.config/zellij/layouts/zai.kdl`
+  - `ai-pair`（保留不变）：左 `agy` 实施 / 右 `codex-review` 审稿，`scripts/ai-pair.kdl`
+- 启动：在项目目录执行 `zai`（两栏 codex|agy）或 `zaip`（原 ai-pair）（zsh 函数；会话名默认 `ai-<目录名>` / `pair-<目录名>`，也可 `zai 名字` / `zaip 名字`；已有同名会话则直接进入），等价于 `zellij --session 名字 --new-session-with-layout zai|ai-pair`。
 - 离开 / 回来：`Ctrl-o` 再按 `d` 分离（后台继续跑）；`zellij ls` 看会话，`zellij attach 名字` 回来；`Ctrl-q` 结束会话。
 - 默认按键：`Ctrl-p` 窗格（`n` 新窗格 / `x` 关闭 / `f` 全屏 / `hjkl` 切换 / `d` `r` 下分·右分）、`Ctrl-t` 标签（`n` 新建 / `x` 关闭 / `h` `l` 切换）、`Ctrl-n` 调整大小、`Ctrl-s` 滚动/搜索、`Ctrl-o` 会话、`Ctrl-g` 解锁。首次启动出现 Welcome 设置页，回车确认（可勾选“避免编辑器按键冲突”）或 `Ctrl+C` 跳过。
 - 桌面通知：Zellij 没有内置通知环；`ai-alert` 钩子仍会弹 Cinnamon 桌面通知（不在 tmux 里所以不做窗口高亮）。
