@@ -9,6 +9,8 @@
 | `local-tools` | 非 apt 用户级软件管家：`list / update / install / remove / enable / disable / new / log` |
 | `user-update` | 每周自动更新入口：`local-tools update` + `flatpak update --user`，失败时写日志并 `notify-send` 通知 |
 | `systemd/local-tools-update.service` / `.timer` | systemd 用户定时器（每周一 03:00，`Persistent=true`），输出追加到 `local-tools.log` |
+| `pack-config.sh` | 打包本机配置为迁移包 `local-tools-config-YYYY-MM-DD.tar.gz`（默认输出 `~/Downloads`） |
+| `migrate-install.sh` | 迁移包内的 `install.sh` 模板：在新机器部署配置/定时器，可选 `--install-software` 安装全部软件 |
 | `recipes/*.sh` | local-tools 配方：glow、atuin、fzf-tab、zsh-autocomplete、codex、claude、cc-switch、agy、node、uv、lazygit、zellij |
 | `ai-tmux` | 为项目目录创建/进入 AI 工作会话（claude / codex / agy 各占一个窗格） |
 | `ai-alert` | AI CLI 完成或需要授权时提醒：tmux 窗口高亮 + 状态栏消息 + 桌面通知 |
@@ -65,6 +67,21 @@ Codex 的完成提醒：在 `~/.codex/config.toml` 最上方（任何 `[table]` 
 ```toml
 notify = ["/home/你的用户名/.local/bin/ai-alert", "codex"]
 ```
+
+## 打包迁移（本机 → 新机器）
+
+```bash
+# 在已配置好的机器上打包（默认输出 ~/Downloads/local-tools-config-YYYY-MM-DD.tar.gz）
+scripts/mint-tools/pack-config.sh
+scripts/mint-tools/pack-config.sh --out /path/to/dir   # 指定输出目录
+
+# 在新机器上
+tar xzf local-tools-config-YYYY-MM-DD.tar.gz && cd local-tools-config-YYYY-MM-DD
+./install.sh --dry-run
+./install.sh --install-software   # 部署配置 + 安装 enabled.conf 里的工具 + flatpak 应用
+```
+
+打包内容：`local-tools`、`user-update`、`recipes/*.sh`、`enabled.conf`、systemd 单元、Flatpak 应用清单、`MANIFEST.txt`（版本快照）与 `install.sh`。不含软件二进制本体（新机器按配方安装最新版）。
 
 ## 依赖
 

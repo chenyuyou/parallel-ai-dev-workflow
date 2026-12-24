@@ -83,3 +83,8 @@
 - `工具与AI效率指南.md`：「每周自动更新」小节改写为三层流程 + 通知说明；新增「迁移到新 Ubuntu 机器（复制本机软件配置）」清单（需带走的配置、按配方重装的软件、Flatpak 应用、新机器初始化命令）。`快速上手-AI效率工作流.md` 同步。
 - 2026-12-24 手动触发验证：`systemctl --user start local-tools-update.service` 退出码 0；local-tools 11 项全成功，flatpak 更新了 Obsidian 的 app 与 Locale runtime，日志追加 34 行。
 - `README.md` 新增「自动更新的软件」清单（11 项 local-tools 工具 + node 停用说明 + 3 个 Flatpak 应用）；`scripts/mint-tools/README.md` 新增「包含的软件」小节。
+
+## 17. 配置打包迁移脚本（2026-12-24）
+- 新增 `scripts/mint-tools/pack-config.sh`：打包本机 `local-tools` / `user-update`、`recipes/*.sh`、`enabled.conf`、systemd 单元与 Flatpak 用户级应用清单，生成 `local-tools-config-YYYY-MM-DD/{...,install.sh,README.md,MANIFEST.txt}` 及同名 `.tar.gz`（默认输出 `~/Downloads`，`--out DIR` 可改）。
+- 新增 `scripts/mint-tools/migrate-install.sh`（打包时复制为 `install.sh`）：在新机器部署配置并启用定时器；`--install-software` 安装 enabled.conf 内全部工具与 flatpak 应用，`--no-systemd` / `--dry-run` 可选；已存在文件自动备份 `*.bak-时间戳`。
+- `MANIFEST.txt` 自动记录打包时间、主机、`local-tools list` 版本快照与 flatpak 应用；`工具与AI效率指南.md` 迁移小节与 `scripts/mint-tools/README.md` 补充打包用法。

@@ -162,7 +162,14 @@ EOS
 
 ### 迁移到新 Ubuntu 机器（复制本机软件配置）
 
-**需要带走的配置**（都来自本机，或仓库 `scripts/mint-tools/`）：
+在已配置好的机器上一键打包（推荐，省去手工挑选文件）：
+
+```bash
+scripts/mint-tools/pack-config.sh        # 生成 ~/Downloads/local-tools-config-YYYY-MM-DD.tar.gz
+# 新机器：tar xzf ... && cd local-tools-config-YYYY-MM-DD && ./install.sh --install-software
+```
+
+手工方式需要带走的配置（都来自本机，或仓库 `scripts/mint-tools/`）：
 
 ```bash
 # 1) local-tools 本体 + 自动更新入口
