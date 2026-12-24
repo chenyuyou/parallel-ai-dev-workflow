@@ -3,7 +3,7 @@ KIND=custom
 DEST="$HOME/.local/bin/agy"
 
 _agy_latest() {
-  curl -fsSL --max-time 20 "https://formulae.brew.sh/api/cask/antigravity-cli.json" | python3 -c '
+  curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors --max-time 20 "https://formulae.brew.sh/api/cask/antigravity-cli.json" | python3 -c '
 import json,sys
 v=json.load(sys.stdin)["version"].split(",")
 print(v[0]+"-"+v[1] if len(v)>1 else v[0])
@@ -20,7 +20,7 @@ recipe_update() {
   url="https://storage.googleapis.com/antigravity-public/antigravity-cli/${vb}/linux-x64/cli_linux_x64.tar.gz"
   say "下载 $NAME ${vb/-/+} …"
   tmp=$(mktemp -d) || return 1
-  if ! curl -fsSL --max-time 600 -o "$tmp/a.tgz" "$url"; then rm -rf "$tmp"; err "下载失败"; return 1; fi
+  if ! curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors --max-time 600 -o "$tmp/a.tgz" "$url"; then rm -rf "$tmp"; err "下载失败"; return 1; fi
   tar xzf "$tmp/a.tgz" -C "$tmp" 2>/dev/null
   local bin; bin=$(find "$tmp" -type f -name antigravity | head -1)
   [ -n "$bin" ] || { rm -rf "$tmp"; err "压缩包里找不到 antigravity"; return 1; }

@@ -69,3 +69,17 @@
 - 2026-12-20：zsh 补全从 fzf-tab 切换为 `zsh-autocomplete`（新增 git 配方 `zsh-autocomplete.sh`）：输入 `cd ` 即自动弹出候选；`Tab`/`Shift+Tab` 进菜单（`menu-select`），方向键移动，`Enter` 直接执行（`menuselect` 绑定 `.accept-line`）；`~/.zshenv` 加 `skip_global_compinit=1`、移除 `compinit`、停用 fzf 的 completion.zsh 与 zsh-autosuggestions；fzf-tab 配置保留为注释，随时可切回。PTY 实测中文目录 `cd ` → Tab → ↓↓ → Enter 直接进入 `论文/`。
 - 2026-12-20：修复 Ghostty 实际启动 bash 的问题（桌面会话 `SHELL=/bin/bash` 为切换 zsh 前的旧环境）：`~/.config/ghostty/config` 加 `command = /usr/bin/zsh`，`~/.zshrc` 加 `export SHELL=/usr/bin/zsh`；PTY 验证（SHELL=/bin/bash + Ghostty zsh 集成注入）自动弹出 / Tab 菜单 / Enter 执行均正常。
 - 2026-12-20：教程补全 Tab 补全章节——《快速上手》新增「1.1 Tab 补全：输入就弹候选，Enter 直接执行」（Ghostty 启动 zsh 前提、中文目录 `cd 论` 过滤步骤表、3 秒自检）；《工具与AI效率指南》zsh 按键表后新增「补全（zsh-autocomplete）与 Ghostty 启动 zsh」小节（配置位置、fzf-tab 切回方法、验证命令）。
+
+## 15. local-tools 自动更新加固（2026-12-24）
+- 定时器改为**每周一 03:00**（原 10:00，避开白天正在使用 claude/codex/zellij 的时间），仍保留 `Persistent=true`（凌晨没开机则下次开机补跑）。
+- `local-tools-update.service` 增加 `StandardOutput=append:` / `StandardError=append:`，更新输出（含报错）追加到 `~/.local/share/local-tools/local-tools.log`；原配置改为直接写入，`journalctl --user -u local-tools-update` 仍可查。
+- `scripts/mint-tools/local-tools` 与 `recipes/agy.sh` 的所有 `curl` 调用加 `--retry 3 --retry-delay 5 --retry-all-errors`：解决 2026-12-21 自动更新时单个 `api.github.com` SSL 握手失败（`curl: (35)`）导致 `atuin` 失败、整个 service 退出码 1 的问题。
+- 同步更新 `工具与AI效率指南.md`（「每周自动更新（已启用）」小节）与 `快速上手-AI效率工作流.md`（速查表、每周维护节：03:00、日志文件、启用列表补齐 zsh-autocomplete、手动触发命令）。
+
+## 16. 自动更新加入 Flatpak 与失败通知，并整理迁移清单（2026-12-24）
+- 新增 `scripts/mint-tools/user-update`（安装到 `~/.local/bin/user-update`）：每周自动更新入口，依次执行 `local-tools update` 和 `flatpak update --user -y --noninteractive`；任一项失败则退出码 1，写日志并 `notify-send -u critical` 弹桌面通知「每周自动更新失败」。没有 flatpak / notify-send 时自动跳过；存在系统级 flatpak 应用时仅在日志里提示（不处理，保持无需 root）。
+- `local-tools-update.service` 的 `ExecStart` 改为 `%h/.local/bin/user-update`（仍保留 `StandardOutput/Error=append:` 到 `local-tools.log`）。
+- 仓库新增 `scripts/mint-tools/systemd/local-tools-update.{service,timer}` 存档；`scripts/mint-tools/README.md` 补充安装步骤与文件说明。
+- `工具与AI效率指南.md`：「每周自动更新」小节改写为三层流程 + 通知说明；新增「迁移到新 Ubuntu 机器（复制本机软件配置）」清单（需带走的配置、按配方重装的软件、Flatpak 应用、新机器初始化命令）。`快速上手-AI效率工作流.md` 同步。
+- 2026-12-24 手动触发验证：`systemctl --user start local-tools-update.service` 退出码 0；local-tools 11 项全成功，flatpak 更新了 Obsidian 的 app 与 Locale runtime，日志追加 34 行。
+- `README.md` 新增「自动更新的软件」清单（11 项 local-tools 工具 + node 停用说明 + 3 个 Flatpak 应用）；`scripts/mint-tools/README.md` 新增「包含的软件」小节。

@@ -51,7 +51,7 @@
 | 看漂亮目录 | `ll` / `la` / `lt` / `eza --icons --tree` |
 | 看 Markdown | `glow -p 文件.md` |
 | 图片 OCR | `ocr 图片.png` |
-| 更新所有非 apt 工具 | `local-tools update`（每周一 10:00 也会自动跑） |
+| 更新所有非 apt 工具 | `local-tools update`（每周一 03:00 也会自动跑） |
 | 看工具状态 / 日志 | `local-tools list` / `local-tools log` |
 | 查命令示例 | `tldr 命令名`（更新缓存用 `tldr-update`） |
 
@@ -246,9 +246,10 @@ zellij delete-session --force ai-demo   # 强制删掉某个会话
 ## 6. 每周维护 & 故障速查
 
 ### 每周自动更新
-- `local-tools-update.timer` 每周一 10:00 自动执行 `local-tools update`（错过开机后补跑）。
-- 启用的工具：glow、atuin、fzf-tab、codex、claude、cc-switch、agy、uv、lazygit、zellij（node 停用）。
-- 手动查：`local-tools list`、`local-tools log`、`journalctl --user -u local-tools-update -n 30`。
+- `local-tools-update.timer` 每周一 03:00 调用 `user-update`：先 `local-tools update`，再 `flatpak update --user -y --noninteractive`（MarkText/Zettlr/Obsidian）；任一项失败会写日志并弹桌面通知（`notify-send`）。错过开机后补跑，输出追加到 `~/.local/share/local-tools/local-tools.log`。
+- 启用的工具：glow、atuin、fzf-tab、zsh-autocomplete、codex、claude、cc-switch、agy、uv、lazygit、zellij（node 停用）。
+- 手动查：`local-tools list`、`local-tools log`、`~/.local/share/local-tools/local-tools.log`、`journalctl --user -u local-tools-update -n 30`；立即跑一次：`systemctl --user start local-tools-update.service`。
+- 换新机器：复制 `scripts/mint-tools/{user-update,systemd/,recipes/,enabled.conf}` 后按 `工具与AI效率指南.md`「迁移到新 Ubuntu 机器」清单操作。
 - npm 工具（claude/codex）下载大，更新可能跑 10 多分钟属正常。
 
 ### 故障速查

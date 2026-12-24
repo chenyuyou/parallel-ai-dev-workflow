@@ -7,6 +7,8 @@
 | 文件 | 作用 |
 |---|---|
 | `local-tools` | 非 apt 用户级软件管家：`list / update / install / remove / enable / disable / new / log` |
+| `user-update` | 每周自动更新入口：`local-tools update` + `flatpak update --user`，失败时写日志并 `notify-send` 通知 |
+| `systemd/local-tools-update.service` / `.timer` | systemd 用户定时器（每周一 03:00，`Persistent=true`），输出追加到 `local-tools.log` |
 | `recipes/*.sh` | local-tools 配方：glow、atuin、fzf-tab、zsh-autocomplete、codex、claude、cc-switch、agy、node、uv、lazygit、zellij |
 | `ai-tmux` | 为项目目录创建/进入 AI 工作会话（claude / codex / agy 各占一个窗格） |
 | `ai-alert` | AI CLI 完成或需要授权时提醒：tmux 窗口高亮 + 状态栏消息 + 桌面通知 |
@@ -15,13 +17,30 @@
 | `tmux.conf` | 增强版 tmux 配置：Ctrl-a 前缀、插件（resurrect/continuum/tmux-fzf）、弹窗、AI 提醒高亮 |
 | `claude-settings.local.json` | Claude Code 钩子示例（Notification / Stop → ai-alert） |
 
+## 包含的软件
+
+本机（2026-12-24）纳入每周自动更新的软件：
+
+- **`local-tools` 用户级 CLI 工具（11 项）**：`agy`、`atuin`、`cc-switch`、`claude`（npm）、`codex`（npm）、`fzf-tab`、`glow`、`lazygit`、`uv`、`zellij`、`zsh-autocomplete`。
+  - 另有 `node`（Node.js 22 LTS）已安装但**停用**，不自动更新；`local-tools enable node` 可加入。
+- **Flatpak 用户级应用（3 项）**：MarkText（`com.github.marktext.marktext`）、Zettlr（`com.zettlr.Zettlr`）、Obsidian（`md.obsidian.Obsidian`），由 `user-update` 中的 `flatpak update --user -y --noninteractive` 更新。
+- 不在范围内：apt 软件（由 `mintupdate` + `unattended-upgrades`）、自写脚本（`ai-tmux`、`ai-alert`、`md-popup`、`tldr-update` 等）。
+
+各配方对应的更新方式见 `recipes/*.sh`；软件清单以 `~/.config/local-tools/enabled.conf` 为准，增删软件用 `local-tools install/remove/enable/disable`。
+
 ## 安装
 
 ```bash
 mkdir -p ~/.local/bin ~/.config/local-tools/recipes
-cp local-tools ai-tmux ai-alert md-popup tldr-update ~/.local/bin/
-chmod +x ~/.local/bin/{local-tools,ai-tmux,ai-alert,md-popup,tldr-update}
+cp local-tools user-update ai-tmux ai-alert md-popup tldr-update ~/.local/bin/
+chmod +x ~/.local/bin/{local-tools,user-update,ai-tmux,ai-alert,md-popup,tldr-update}
 cp recipes/*.sh ~/.config/local-tools/recipes/
+
+# 每周自动更新（每周一 03:00 跑 local-tools update + flatpak update --user；失败弹桌面通知）
+mkdir -p ~/.config/systemd/user
+cp systemd/local-tools-update.service systemd/local-tools-update.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now local-tools-update.timer
 
 # tmux 配置（先备份已有配置）与插件
 cp tmux.conf ~/.tmux.conf
@@ -30,7 +49,7 @@ for r in tmux-plugins/tpm tmux-plugins/tmux-resurrect tmux-plugins/tmux-continuu
   git clone --depth 1 "https://github.com/$r.git" ~/.tmux/plugins/${r#*/}
 done
 
-# local-tools：按需安装并启用（会加入每周自动更新）
+# local-tools：按需安装并启用（会加入 enabled.conf，被每周自动更新覆盖）
 local-tools install glow
 local-tools install uv
 # … 其余参考 `local-tools list`

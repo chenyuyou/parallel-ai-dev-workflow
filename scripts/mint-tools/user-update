@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# user-update — 用户级每周自动更新（无需 root）：local-tools + flatpak(user)
+# 由 systemd 用户定时器 local-tools-update.timer 调用；也可手动执行。
+# 失败时写日志并弹桌面通知（notify-send）。
+set -u
+
+export PATH="$HOME/.local/bin:$HOME/.local/node/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+LOG="${XDG_DATA_HOME:-$HOME/.local/share}/local-tools/local-tools.log"
+mkdir -p "$(dirname "$LOG")" 2>/dev/null
+
+ts() { date '+%F %T'; }
+say() { printf '%s %s\n' "$(ts)" "$*"; }
+
+FAILED=()
+
+# 1) 用户级 CLI 工具（local-tools 配方）
+if command -v local-tools >/dev/null 2>&1; then
+  say "=== local-tools update ==="
+  local-tools update || FAILED+=("local-tools")
+else
+  say "local-tools 未安装，跳过"
+fi
+
+# 2) 用户级 Flatpak 应用（--user 安装，无需 root）
+if command -v flatpak >/dev/null 2>&1; then
+  if flatpak list --user --app --columns=application 2>/dev/null | grep -q .; then
+    say "=== flatpak update --user ==="
+    flatpak update --user -y --noninteractive || FAILED+=("flatpak")
+  else
+    say "没有用户级 flatpak 应用，跳过"
+  fi
+  if flatpak list --system --app --columns=application 2>/dev/null | grep -q .; then
+    say "提示：存在系统级 flatpak 应用，本脚本只更新用户级（--user）；系统级的可在图形软件中心或手动 flatpak update 更新"
+  fi
+else
+  say "flatpak 未安装，跳过"
+fi
+
+# 3) 失败通知
+if [ "${#FAILED[@]}" -gt 0 ]; then
+  MSG="更新失败：${FAILED[*]}（$(ts)），详见 $LOG"
+  say "$MSG" >&2
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -u critical -a local-tools -i dialog-error "每周自动更新失败" "$MSG" || true
+  fi
+  exit 1
+fi
+
+say "全部更新完成（local-tools + flatpak）"

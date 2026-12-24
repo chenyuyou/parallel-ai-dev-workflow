@@ -103,35 +103,116 @@ PKG='@scope/name'
 
 想删掉一个配方：直接 `rm ~/.config/local-tools/recipes/<名字>.sh`（软件本体用 `local-tools remove <名字>` 卸）。
 
-### （可选）每周自动更新
+### 每周自动更新（已启用）
 
-本次没有启用自动运行。需要时执行下面命令即可开启 systemd 用户定时器（每周一 10:00，开机错过会补跑）：
+systemd 用户定时器：**每周一 03:00** 调用 `~/.local/bin/user-update`，无需 root，依次执行：
+
+1. `local-tools update` —— 全部已启用的用户级 CLI 工具；
+2. `flatpak update --user -y --noninteractive` —— 用户级（`--user`）Flatpak 应用（本机为 MarkText、Zettlr、Obsidian）；系统级 Flatpak 应用不处理，日志里会提示；
+3. 任一项失败：退出码 1，写日志，并用 `notify-send` 弹桌面通知「每周自动更新失败」（没有 `notify-send` 或不在图形会话时只写日志）。
+
+`Persistent=true`（周一凌晨没开机则下次开机补跑）。全部输出（含报错、flatpak 输出）追加写入 `~/.local/share/local-tools/local-tools.log`，同时保留在 systemd journal。`flatpak` / `notify-send` 在别的机器上不存在时自动跳过，不影响 `local-tools` 更新。
+
+日常查看 / 手动触发：
 
 ```bash
-mkdir -p ~/.config/systemd/user
+systemctl --user list-timers local-tools-update.timer   # 下次触发时间
+local-tools log 30                                      # 最近更新记录
+tail -n 50 ~/.local/share/local-tools/local-tools.log   # 含 flatpak 与失败信息
+systemctl --user start local-tools-update.service       # 手动立即跑一次
+journalctl --user -u local-tools-update -n 30           # 看 journal
+```
+
+两个单元文件与 `user-update` 已存档在仓库 `scripts/mint-tools/`（`user-update`、`systemd/local-tools-update.service`、`systemd/local-tools-update.timer`），新机器直接复制：
+
+```bash
+mkdir -p ~/.local/bin ~/.config/systemd/user
+cp <仓库>/scripts/mint-tools/user-update ~/.local/bin/
+cp <仓库>/scripts/mint-tools/systemd/local-tools-update.{service,timer} ~/.config/systemd/user/
+chmod +x ~/.local/bin/user-update
+systemctl --user daemon-reload
+systemctl --user enable --now local-tools-update.timer
+systemctl --user list-timers local-tools-update.timer  # 确认
+```
+
+等价的手写配置：
+
+```bash
 cat > ~/.config/systemd/user/local-tools-update.service <<'EOS'
 [Unit]
 Description=Update user-level tools (local-tools)
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/local-tools update
+ExecStart=%h/.local/bin/user-update
+StandardOutput=append:%h/.local/share/local-tools/local-tools.log
+StandardError=append:%h/.local/share/local-tools/local-tools.log
 EOS
 cat > ~/.config/systemd/user/local-tools-update.timer <<'EOS'
 [Unit]
 Description=Weekly local-tools update
 [Timer]
-OnCalendar=Mon 10:00
+OnCalendar=Mon 03:00
 Persistent=true
 [Install]
 WantedBy=timers.target
 EOS
-systemctl --user daemon-reload
-systemctl --user enable --now local-tools-update.timer
-systemctl --user list-timers | grep local-tools     # 确认
-journalctl --user -u local-tools-update -n 30       # 看结果
 ```
 
-不想手动打字：直接让我（Claude）帮你开即可。
+**网络容错**：`local-tools` 与 `agy` 配方中的 `curl` 均带 `--retry 3 --retry-delay 5 --retry-all-errors`——GitHub API 查询或下载遇到瞬时网络/SSL 错误会自动重试 3 次（间隔 5 秒），不再一次抖动就整项失败。
+
+### 迁移到新 Ubuntu 机器（复制本机软件配置）
+
+**需要带走的配置**（都来自本机，或仓库 `scripts/mint-tools/`）：
+
+```bash
+# 1) local-tools 本体 + 自动更新入口
+~/.local/bin/local-tools
+~/.local/bin/user-update
+
+# 2) 配方与启用列表（核心，决定"更新哪些软件、怎么更新"）
+~/.config/local-tools/recipes/*.sh
+~/.config/local-tools/enabled.conf
+
+# 3) 定时器
+~/.config/systemd/user/local-tools-update.service
+~/.config/systemd/user/local-tools-update.timer
+```
+
+**不用带走**（新机器按配方重新安装即可，避免二进制/架构/路径问题）：
+
+- `~/.local/bin/` 下各软件本体（atuin、glow、lazygit、zellij、cc-switch、agy、uv、fzf-tab 等）→ 用 `local-tools install <名字>` 装；
+- `~/.local/node/`（Node 22 LTS）→ `local-tools install node`（装完保持未启用即可）；
+- `~/.local/share/local-tools/versions/` 版本状态文件（删了最多重新下载一次，不影响正确性）。
+
+**新机器上的步骤**：
+
+```bash
+# 先装好基础依赖（若没有）
+sudo apt install curl git python3
+
+# 复制上述文件（scp / 网盘 / git clone 仓库均可），然后：
+chmod +x ~/.local/bin/local-tools ~/.local/bin/user-update
+
+# 按启用列表逐个安装
+for n in $(sed -e 's/#.*//' -e 's/[[:space:]]//g' ~/.config/local-tools/enabled.conf | grep -v '^$'); do
+  local-tools install "$n"
+done
+
+# 启用定时器并立即验证一次
+systemctl --user daemon-reload
+systemctl --user enable --now local-tools-update.timer
+systemctl --user start local-tools-update.service
+tail -n 30 ~/.local/share/local-tools/local-tools.log
+```
+
+**Flatpak 应用**（不在 local-tools 里）：本机 3 个用户级应用，新机器装有 flatpak 时执行：
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user -y flathub com.github.marktext.marktext com.zettlr.Zettlr md.obsidian.Obsidian
+```
+
+之后每周定时器会自动更新它们。若新机器没有 `flatpak`，`user-update` 自动跳过。
 
 ---
 

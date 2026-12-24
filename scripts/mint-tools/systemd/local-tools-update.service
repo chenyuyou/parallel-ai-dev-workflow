@@ -1,0 +1,7 @@
+[Unit]
+Description=Update user-level tools (local-tools)
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/user-update
+StandardOutput=append:%h/.local/share/local-tools/local-tools.log
+StandardError=append:%h/.local/share/local-tools/local-tools.log
