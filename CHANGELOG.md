@@ -122,3 +122,7 @@
 ## 23. 原理篇补充 Python/uv 分工与 AI 指令配置（2026-12-25）
 - `工具实现原理-从终端到AI工作流.md` 新增「7.5 Python 环境：系统 Python 与 uv 的分工」：两套 Python 的边界、为什么不全局替换 `python3`、按项目固定版本的方法，以及 Claude/AGY/Codex 全局指令文件对照表。
 - 本机 `~/.claude/CLAUDE.md`、`~/.gemini/GEMINI.md`、`~/.codex/AGENTS.md`、`~/AGENTS.md` 写入「Python 项目规范（uv）」。
+
+## 24. 文档补充 Codex 指令配置位置（2026-12-25）
+- `工具与AI效率指南.md` 第 1.5 节补充「AI 工具读取指令的位置」：Claude `~/.claude/CLAUDE.md`、AGY `~/.gemini/GEMINI.md`、Codex `~/.codex/AGENTS.md` + `~/AGENTS.md` + 项目 `AGENTS.md`，以及 Codex 已写入 uv 规范、备份文件和重启生效说明。
+- `工具实现原理-从终端到AI工作流.md` 第 7.5 节补充 Codex 配置细节：`~/.codex/config.toml` 只放运行配置（notify 等），指令规则统一放 `AGENTS.md`。

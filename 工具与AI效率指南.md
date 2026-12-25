@@ -277,6 +277,18 @@ uv venv --python 3.12 .venv     # 用指定版本创建环境
 - 新增依赖要更新 `pyproject.toml` 和 `uv.lock`；不要把 `.venv/` 提交进 Git
 - 优先把可复现的依赖声明写进 `pyproject.toml`（或单文件脚本的 PEP 723 块），而不是只口头列包名
 
+### AI 工具读取指令的位置（本机已配置）
+
+把上面的约定写进各工具的**全局指令文件**，以后所有新项目都会自动遵守（2026-12-25 已写入，改前备份为 `*.bak-2026-12-25`）：
+
+| 工具 | 全局指令文件 | 项目级文件（可选，用于覆盖版本等） |
+|---|---|---|
+| Claude Code | `~/.claude/CLAUDE.md` | 项目根目录 `CLAUDE.md` |
+| AGY（Antigravity CLI） | `~/.gemini/GEMINI.md` | 项目根目录 `GEMINI.md`（或 `AGENTS.md`） |
+| **Codex** | **`~/.codex/AGENTS.md`**（全局）；`~/AGENTS.md`（家目录通用） | 项目根目录 `AGENTS.md` |
+
+**Codex 说明**：Codex CLI 启动时从 `~/.codex/AGENTS.md` 读取全局指令，当前工作目录（含项目根目录）的 `AGENTS.md` 追加/覆盖。本机把「Python 项目规范（uv）」写进了 `~/.codex/AGENTS.md`（第 58 行起）与 `~/AGENTS.md`，内容包括：统一用 `uv init`/`uv add`/`uv run`/`uv venv`，不用系统 pip，固定版本用 `uv python pin`，提交 `pyproject.toml` + `uv.lock`，不覆盖系统 `python3`。已运行的 Codex 会话不会热加载，重开新会话生效；某项目需要固定 3.13 等特殊规则时，在项目根目录放一个 `AGENTS.md` 即可。
+
 详见 [新装工具入门教程.md](./新装工具入门教程.md) 的 uv 小节。
 
 ---

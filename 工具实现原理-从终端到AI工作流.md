@@ -315,6 +315,15 @@ AI CLI 启动时读取固定的指令文件，把 uv 约定写进这些文件的
 
 规则内容（本机已写入上述全局文件）：新建/运行 Python 项目一律 `uv init`/`uv add`/`uv run`/`uv venv`，不用系统 `pip install`，提交 `pyproject.toml` + `uv.lock`，`.venv/` 不入 Git。项目级文件只在某个项目需要额外覆盖（例如固定 3.13）时才需要。
 
+**Codex 的配置细节**（本机 2026-12-25 已配置）：
+
+- 全局指令：`~/.codex/AGENTS.md`（Codex CLI 每次启动读取；uv 规范在文件末尾「## Python 项目规范（uv，本机约定 2026-12-25）」）
+- 家目录通用：`~/AGENTS.md`（家目录及其子目录下的项目可作为项目说明被发现）
+- 项目级：项目根目录 `AGENTS.md`（可写版本要求等，与全局规则叠加）
+- 改前备份：`~/.codex/AGENTS.md.bak-2026-12-25`、`~/AGENTS.md.bak-2026-12-25`
+- 生效时机：新开的 Codex 会话；已运行的会话不会热加载
+- `~/.codex/config.toml` 只管模型/通知等运行配置（如 `notify = ["/home/cyy/.local/bin/ai-alert", "codex"]`），**不放指令规则**；指令规则统一放 `AGENTS.md`
+
 ---
 
 ## 8. Claude Code / Codex / AGY 是什么
