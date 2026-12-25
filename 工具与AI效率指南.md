@@ -223,6 +223,64 @@ flatpak install --user -y flathub com.github.marktext.marktext com.zettlr.Zettlr
 
 ---
 
+## 1.5 Python 项目：统一使用 uv 管理（本机约定，2026-12-25 起）
+
+**约定：以后所有新的 Python 项目（数据分析、论文代码、AI 脚本、爬虫等）统一用 `uv` 管理环境与依赖。**
+
+- **系统 Python 由 apt 管理**（`/usr/bin/python3`，Python 3.12.3），带 PEP 668 `EXTERNALLY-MANAGED` 保护：不要用系统 `pip install` / `pip install --user` 装项目依赖，也不要用 apt 删改系统 Python
+- **不用 pixi / conda / pyenv**（本机未安装）；uv（当前 0.14.0，`~/.local/bin/uv`，local-tools 管理）足够覆盖：项目环境、依赖锁定、Python 版本、CLI 工具
+- **每个项目一个独立环境**：`pyproject.toml` + `uv.lock` + `.venv/`（把 `.venv/`、`.env` 加进 `.gitignore`，提交 `pyproject.toml` 与 `uv.lock`）
+- **可复现**：换机器后 `uv sync` 就能还原同样的依赖；论文/分析代码的结果可追溯
+
+### 标准用法
+
+```bash
+# 新项目（推荐：pyproject 方式）
+mkdir -p ~/research/paper-2026 && cd ~/research/paper-2026
+uv init --app .                 # 生成 pyproject.toml、main.py 等（已有文件时不会覆盖）
+uv add numpy pandas matplotlib  # 添加依赖：写入 pyproject.toml + uv.lock，自动建 .venv
+uv run python analysis.py       # 在项目环境中运行，不需要手动 activate
+uv add --dev pytest ruff        # 开发/检查依赖
+
+# 已有项目：单独建虚拟环境（venv 风格）
+uv venv .venv                   # 默认用可用 Python；可加 --python 3.12 指定
+source .venv/bin/activate       # 或直接用 uv run ...
+uv pip install -r requirements.txt
+uv pip list
+
+# 单文件脚本：PEP 723 注释块声明依赖，uv run 自动准备环境
+uv run fetch.py                 # 文件开头写 # /// script ... # dependencies = [...]
+
+# 一次性工具 / 全局 CLI 工具（不污染项目与系统）
+uvx ruff check .                # 临时运行
+uv tool install yt-dlp          # 安装到 uv 工具目录（~/.local/share/uv/tools）
+uv tool list
+```
+
+### 让 uv 管理 Python 版本（可选）
+
+系统已有 3.12.3；如果项目需要指定版本或想完全脱离系统 Python：
+
+```bash
+uv python install 3.12          # 下载 uv 管理的独立 CPython
+uv python list                  # 查看已装/可用的版本
+uv venv --python 3.12 .venv     # 用指定版本创建环境
+```
+
+`uv python list` 目前只显示系统的 `/usr/bin/python3.12`，其他版本均为 `<download available>`；本机尚未用 uv 下载过独立 Python，也尚未安装 uv 工具。
+
+### 给 AI 的约定
+
+让 Claude Code / Codex / AGY 搭环境或跑 Python 时，明确要求：
+
+- 用 `uv init` / `uv add` / `uv run` / `uv venv`，**不要** `pip install` 到系统或 `pip install --user`
+- 新增依赖要更新 `pyproject.toml` 和 `uv.lock`；不要把 `.venv/` 提交进 Git
+- 优先把可复现的依赖声明写进 `pyproject.toml`（或单文件脚本的 PEP 723 块），而不是只口头列包名
+
+详见 [新装工具入门教程.md](./新装工具入门教程.md) 的 uv 小节。
+
+---
+
 ## 2. zsh 与命令行工具
 
 ### 按键

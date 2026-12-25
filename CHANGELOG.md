@@ -114,3 +114,7 @@
 - 本机 `text/markdown` / `text/x-markdown` 默认程序由 `mdview.desktop` 改为 `com.github.marktext.marktext.desktop`（MarkText 专用 Markdown 编辑器；其 Flatpak 入口带 `%F`，双击可将文件传入）。
 - `mdview` 保留为命令行只读渲染（pandoc 转 HTML 后在浏览器打开，带目录）；`mdopen` 作为右键/命令行选择器保留。
 - 同步 `从零上手-Ghostty-tmux-AI-Git-worktree.md`、`快速上手-AI效率工作流.md` 说明。
+
+## 22. 记录 Python 项目统一使用 uv 的约定（2026-12-25）
+- `工具与AI效率指南.md` 新增「1.5 Python 项目：统一使用 uv 管理（本机约定）」：说明系统 Python 3.12.3 由 apt 管理并有 PEP 668 保护，不用 pixi/conda，所有新项目用 `uv init`/`uv add`/`uv run`/`uv venv`，提交 `pyproject.toml` + `uv.lock`，并给出给 AI 的约定。
+- `新装工具入门教程.md` uv 小节和 `快速上手-AI效率工作流.md` 速查表同步该约定；`~/Documents` 下阅读版同步更新。

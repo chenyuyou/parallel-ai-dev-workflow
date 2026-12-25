@@ -54,6 +54,7 @@
 | 更新所有非 apt 工具 | `local-tools update`（每周一 03:00 也会自动跑） |
 | 看工具状态 / 日志 | `local-tools list` / `local-tools log` |
 | 查命令示例 | `tldr 命令名`（更新缓存用 `tldr-update`） |
+| Python 项目依赖 | 统一用 uv：`uv init` / `uv add 包` / `uv run 脚本.py` / `uv venv`（不用系统 pip） |
 
 ---
 
