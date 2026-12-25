@@ -96,3 +96,7 @@
 - 新增 `scripts/mint-tools/pack-config.sh`：打包本机 `local-tools` / `user-update`、`recipes/*.sh`、`enabled.conf`、systemd 单元与 Flatpak 用户级应用清单，生成 `local-tools-config-YYYY-MM-DD/{...,install.sh,README.md,MANIFEST.txt}` 及同名 `.tar.gz`（默认输出 `~/Downloads`，`--out DIR` 可改）。
 - 新增 `scripts/mint-tools/migrate-install.sh`（打包时复制为 `install.sh`）：在新机器部署配置并启用定时器；`--install-software` 安装 enabled.conf 内全部工具与 flatpak 应用，`--no-systemd` / `--dry-run` 可选；已存在文件自动备份 `*.bak-时间戳`。
 - `MANIFEST.txt` 自动记录打包时间、主机、`local-tools list` 版本快照与 flatpak 应用；`工具与AI效率指南.md` 迁移小节与 `scripts/mint-tools/README.md` 补充打包用法。
+
+## 18. 新增 Ghostty + tmux 学术 AI 练习计划（2026-12-25）
+- 新增 `Ghostty-tmux-学术AI练习计划.md`：按天安排 6 个小练习（会话脱离/回来 → 窗口与分屏 → 学术工作台 → `ai-tmux` 与提醒 → Git/worktree → 综合演练），每步带命令、验收标准和 tmux 命令/按键对照表。
+- README「从这里开始」与文档入口补充该计划。
