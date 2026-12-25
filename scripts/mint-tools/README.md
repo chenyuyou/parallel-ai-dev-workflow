@@ -17,6 +17,7 @@
 | `ai-tmux` | 为项目目录创建/进入 AI 工作会话（claude / codex / agy 各占一个窗格） |
 | `ai-alert` | AI CLI 完成或需要授权时提醒：tmux 窗口高亮 + 状态栏消息 + 桌面通知 |
 | `md-popup` | tmux `prefix g` 弹窗里用 glow 预览当前目录 README.md / 第一个 .md |
+| `mdopen` | `.md` 打开方式选择器（zenity）：MarkText / Zettlr / mdview / xed；「默认编辑器」直接调 xed，不会递归回 mdopen |
 | `tldr-update` | 手动更新 tealdeer 页面缓存（绕过 `tldr --update` 的 zip 解压失败问题） |
 | `tmux.conf` | 增强版 tmux 配置：Ctrl-a 前缀、插件（resurrect/continuum/tmux-fzf）、弹窗、AI 提醒高亮 |
 | `claude-settings.local.json` | Claude Code 钩子示例（Notification / Stop → ai-alert） |
@@ -36,8 +37,8 @@
 
 ```bash
 mkdir -p ~/.local/bin ~/.config/local-tools/recipes
-cp local-tools user-update ai-tmux ai-alert md-popup tldr-update ~/.local/bin/
-chmod +x ~/.local/bin/{local-tools,user-update,ai-tmux,ai-alert,md-popup,tldr-update}
+cp local-tools user-update ai-tmux ai-alert md-popup mdopen tldr-update ~/.local/bin/
+chmod +x ~/.local/bin/{local-tools,user-update,ai-tmux,ai-alert,md-popup,mdopen,tldr-update}
 cp recipes/*.sh ~/.config/local-tools/recipes/
 
 # 每周自动更新（每周一 03:00 跑 local-tools update + flatpak update --user；失败弹桌面通知）

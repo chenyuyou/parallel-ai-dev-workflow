@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# mdopen — 双击 .md 时弹出选择器，按需选择工具
+set -euo pipefail
+[ $# -ge 1 ] || exit 1
+src=$(readlink -f "$1")
+[ -f "$src" ] || exit 1
+
+choice=$(zenity --list \
+  --title="打开 $(basename "$src")" \
+  --text="选择打开方式：" \
+  --column="工具" --column="用途" \
+  --print-column=1 \
+  --width=460 --height=280 \
+  "MarkText" "写作（所见即所得）" \
+  "Zettlr" "研究 / 笔记 / 引用与导出" \
+  "mdview" "浏览器只读阅读（渲染 + 目录）" \
+  "仅用默认编辑器" "系统文本编辑器" 2>/dev/null) || exit 0
+
+case "$choice" in
+  MarkText) flatpak run com.github.marktext.marktext "$src" >/dev/null 2>&1 & ;;
+  Zettlr)   flatpak run com.zettlr.Zettlr "$src" >/dev/null 2>&1 & ;;
+  mdview)   ~/.local/bin/mdview "$src" ;;
+  "仅用默认编辑器") xed "$src" >/dev/null 2>&1 & ;;
+esac

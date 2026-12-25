@@ -104,3 +104,8 @@
 ## 19. 新增工具实现原理文档（2026-12-25）
 - 新增 `工具实现原理-从终端到AI工作流.md`：从进程/PTY 讲起，解释 Ghostty 终端模拟器、zsh shell、tmux client-server 与 session/window/pane、命令/按键/内部命令的对应、Git worktree、`ai-tmux`/`ai-alert`/`ai-task`/`ai-task-done`/`ai-review-save`/`ai-doctor`/`check-scripts` 的实现逻辑、`local-tools` + systemd 定时器 + Flatpak 更新链路，以及常见疑惑速答。
 - README 入口表与文档链接补充该原理篇。
+
+## 20. mdopen 归档与 Markdown 默认打开方式（2026-12-25）
+- 新增 `scripts/mint-tools/mdopen`：将本机 `.md` 打开方式选择器归档进仓库；修复选择「仅用默认编辑器」时 `xdg-open` 再次调用 `mdopen` 的递归问题，改为直接调用 `xed`。
+- 本机默认 `.md` 打开方式设为 `mdview.desktop`（pandoc 转 HTML 后在默认浏览器只读打开，带目录）；`mdopen` 保留为右键「打开方式」/命令行选择器。
+- 文档同步：`快速上手-AI效率工作流.md`、`从零上手-Ghostty-tmux-AI-Git-worktree.md`、`scripts/mint-tools/README.md`。

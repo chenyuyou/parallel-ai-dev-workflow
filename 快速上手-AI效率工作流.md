@@ -230,8 +230,8 @@ zellij delete-session --force ai-demo   # 强制删掉某个会话
 | 想做什么 | 命令 / 工具 |
 |---|---|
 | Markdown 写稿 → docx + PDF | `md2office 报告.md`（`--pptx` 生成幻灯片；`--no-pdf` 只生成 Office 文件） |
-| 看 Markdown | `glow -p 文件.md`；或 `mdview 文件.md`（浏览器渲染） |
-| Markdown 选择打开方式 | `mdopen 文件.md` |
+| 看 Markdown | `glow -p 文件.md`；或 `mdview 文件.md`（生成 HTML 并在默认浏览器 Chrome 中只读打开） |
+| Markdown 选择打开方式 | `mdopen 文件.md`（默认双击已设为 mdview；mdopen 的「默认编辑器」直接调 xed） |
 | 图片 OCR | `ocr 图片.png` |
 | 扫描 PDF 加可搜索文字层 | `ocrmypdf -l chi_sim+eng --deskew --rotate-pages --skip-text 输入.pdf 输出.pdf` |
 | 读 PDF（键盘流） | `zathura 文件.pdf`（`s` 适宽、`/` 搜、`n` 下一个、`Ctrl+r` 反色） |
