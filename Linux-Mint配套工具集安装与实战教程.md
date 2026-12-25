@@ -82,8 +82,9 @@ sudo apt update && sudo apt install -y glow
 
 ```bash
 mkdir -p ~/.local/bin
-cp ./scripts/codex-review ./scripts/ai-task ./scripts/ai-task-done ./scripts/ai-review-save ~/.local/bin/
-chmod +x ~/.local/bin/codex-review ~/.local/bin/ai-task ~/.local/bin/ai-task-done ~/.local/bin/ai-review-save
+cp ./scripts/codex-review ./scripts/ai-task ./scripts/ai-task-done ./scripts/ai-doctor ./scripts/ai-review-save ~/.local/bin/
+chmod +x ~/.local/bin/codex-review ~/.local/bin/ai-task ~/.local/bin/ai-task-done ~/.local/bin/ai-doctor ~/.local/bin/ai-review-save
+ai-doctor
 
 # 复制 tmux 配置（若已有 ~/.tmux.conf 请先备份）
 cp ./scripts/tmux.conf ~/.tmux.conf
@@ -337,7 +338,8 @@ ai-task fix-plot --worktree main
    ```bash
    z my-sim
    git merge --no-ff task/model-v2
-   ai-task-done model-v2
+   ai-task-done model-v2       # 先预览将清理的资源
+   ai-task-done model-v2 --yes # 确认后执行
    ```
 
 ---

@@ -1,5 +1,7 @@
 # mint-tools — Linux Mint 本机工具栈配套脚本
 
+本目录是 Linux Mint/Ubuntu 的用户级配置示例，不是运行主工作流脚本的前置条件。软件配方、Flatpak 清单和 systemd 定时更新会按本机配置执行；迁移到新机器前，请先审阅启用列表与定时器设置。通用 tmux/Git worktree 工作流见仓库根目录 README。
+
 配套文档：根目录的 [工具与AI效率指南.md](../../工具与AI效率指南.md) 和 [新装工具入门教程.md](../../新装工具入门教程.md)。
 
 ## 内容

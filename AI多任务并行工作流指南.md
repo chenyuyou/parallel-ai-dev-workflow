@@ -424,7 +424,7 @@ git -C ~/projects/myrepo worktree remove --force ~/worktrees/myrepo-algo-review
 #### 3. 使用 `git worktree` 的 4 个常见坑
 - **同一分支不能被两个 worktree 同时检出**：Git 会直接报错（保护机制），所以每个 worktree 必须开独立分支（例如 `task/<任务名>`）。
 - **主仓库尽量一直停在 `main`（或只读状态）**：不要一边在主仓库直接写代码、一边把 `main` 当作 worktree 合并目标，容易切分支冲突。
-- **未追踪的大文件不会自动带过去**：`.env`、模型权重、数据集等默认不在新 worktree 里，按上面第 3 步用 `ln -s` 链接过去（注意：只读共享没问题，如果是会写入的输出目录请各写各的）。
+- **未追踪的大文件不会自动带过去**：`.env`、模型权重、数据集等默认不在新 worktree 里；确认共享策略后再手动建立软链接（`ai-task` 可用 `--link-env` 仅共享 `.env`）（注意：只读共享没问题，如果是会写入的输出目录请各写各的）。
 - **手动 `rm -rf` 删目录后会留残渣**：永远优先用 `git worktree remove <路径>`；如果已经手动删了目录，跑一次 `git worktree prune` 清理 Git 记录。
 
 ---
@@ -441,136 +441,27 @@ git -C ~/projects/myrepo worktree remove --force ~/worktrees/myrepo-algo-review
 exec codex -s read-only "$@"
 ```
 
-1. **`~/.local/bin/ai-task`**（`chmod +x ~/.local/bin/ai-task`）：
+1. **安装脚本**：从仓库复制 `scripts/ai-task`、`scripts/ai-task-done`、`scripts/ai-doctor` 和 `scripts/codex-review` 到 `~/.local/bin/` 并赋予执行权限。仓库脚本是唯一维护版本，避免教程内嵌副本和实际脚本漂移：
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-# 用法：
-#   1) 新建独立项目任务（在当前目录直接起 session）：
-#      ai-task <任务名>
-#   2) 基于当前 Git 仓库新建隔离 worktree + 分支并起 session：
-#      ai-task <任务名> --worktree [基准分支，默认当前 HEAD]
-#
-# 环境变量：
-#   AI_WT_ROOT        worktree 根目录（默认 ~/worktrees）
-#   AGY_CMD           实施者启动命令（默认 agy）
-#   CODE_REVIEW_CMD   审稿人启动命令（默认 codex-review，见下方只读包装器）
-
-if [ $# -lt 1 ]; then
-  echo "用法: ai-task <task-name> [--worktree [base-branch]]"
-  exit 1
-fi
-
-TASK_NAME="$1"
-USE_WT="${2:-}"
-BASE_REF="${3:-HEAD}"
-SESSION_NAME="ai-${TASK_NAME}"
-TARGET_DIR="$(pwd)"
-WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
-AGY_CMD="${AGY_CMD:-agy}"
-CODE_REVIEW_CMD="${CODE_REVIEW_CMD:-codex-review}"
-
-if [ "$USE_WT" = "--worktree" ]; then
-  REPO_ROOT="$(git rev-parse --show-toplevel)"
-  REPO_NAME="$(basename "$REPO_ROOT")"
-  mkdir -p "$WT_ROOT"
-  TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
-  BRANCH_NAME="task/${TASK_NAME}"
-
-  if [ ! -d "$TARGET_DIR" ]; then
-    git -C "$REPO_ROOT" worktree add -b "$BRANCH_NAME" "$TARGET_DIR" "$BASE_REF"
-    # 如果主仓存在 .env，自动软链接过去（按需增删其他共享只读文件）
-    [ -f "${REPO_ROOT}/.env" ] && ln -sf "${REPO_ROOT}/.env" "${TARGET_DIR}/.env"
-  fi
-fi
-
-if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
-  echo "Session ${SESSION_NAME} 已存在，直接进入..."
-  # 在 tmux 里调用时用 switch-client 切换；在普通终端里才 attach
-if [ -n "${TMUX:-}" ]; then
-  tmux switch-client -t "$SESSION_NAME"
-else
-  exec tmux attach -t "$SESSION_NAME"
-fi
-fi
-
-# 创建主窗口：左 58% 跑 agy（实施），右 42% 跑 codex（审稿）
-# 用 #{pane_id} 定位窗格，不依赖用户的 pane-base-index 配置
-tmux new-session -d -s "$SESSION_NAME" -n "work" -c "$TARGET_DIR"
-LEFT_PANE="$(tmux list-panes -t "${SESSION_NAME}:work" -F '#{pane_id}' | head -n1)"
-RIGHT_PANE="$(tmux split-window -h -p 42 -t "$LEFT_PANE" -P -F '#{pane_id}' -c "$TARGET_DIR")"
-
-# 审稿人默认用只读包装器启动：Prompt 里的“不要改代码”只是建议，沙箱才是边界
-tmux send-keys -t "$LEFT_PANE" "$AGY_CMD" C-m
-tmux send-keys -t "$RIGHT_PANE" "$CODE_REVIEW_CMD" C-m
-
-# 再开一个独立的 shell 窗口专门跑测试 / git 操作 / 临时 claude
-tmux new-window -t "$SESSION_NAME" -n "shell" -c "$TARGET_DIR"
-tmux select-window -t "${SESSION_NAME}:work"
-tmux select-pane -t "$LEFT_PANE"
-
-# 在 tmux 里调用时用 switch-client 切换；在普通终端里才 attach
-if [ -n "${TMUX:-}" ]; then
-  tmux switch-client -t "$SESSION_NAME"
-else
-  exec tmux attach -t "$SESSION_NAME"
-fi
+mkdir -p ~/.local/bin
+cp scripts/{ai-task,ai-task-done,ai-doctor,codex-review} ~/.local/bin/
+chmod +x ~/.local/bin/{ai-task,ai-task-done,ai-doctor,codex-review}
+~/.local/bin/ai-doctor
 ```
 
-2. **`~/.local/bin/ai-task-done`**（任务合并完成后，一键关 `tmux` + 删 worktree + 安全删已合入分支）：
+2. **启动任务**：`ai-task <任务名>` 在当前目录启动；`ai-task <任务名> --worktree [基准分支]` 创建隔离 worktree。任务名限英文字母、数字、下划线和短横线，最多 64 字符（不能含点号，避免与 tmux/Git 命名规则冲突）。`.env` 默认不共享；确认需要共享后加 `--link-env`。可用 `AI_WT_ROOT` 指定 worktree 根目录。
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
+ai-task demo --worktree
+ai-task demo --worktree --link-env  # 明确选择后才链接主仓 .env
+```
 
-# 用法（在主仓库目录下运行）：
-#   ai-task-done <任务名> [--keep-branch]
+3. **清理任务**：先运行 `ai-task-done <任务名>` 查看清理范围；确认后加 `--yes` 执行。任务 worktree 有未提交或未跟踪内容时会停止。审查快照目录会强制移除，因此执行前请确认其中没有要保留的文件；`--keep-branch` 可保留任务分支。
 
-if [ $# -lt 1 ]; then
-  echo "用法: ai-task-done <task-name> [--keep-branch]"
-  exit 1
-fi
-
-TASK_NAME="$1"
-KEEP_BRANCH="${2:-}"
-SESSION_NAME="ai-${TASK_NAME}"
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-REPO_NAME="$(basename "$REPO_ROOT")"
-WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
-TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
-REVIEW_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}-review"
-BRANCH_NAME="task/${TASK_NAME}"
-
-# 1. 先检查 worktree 是否有未提交改动，防止误删
-if [ -d "$TARGET_DIR" ] && [ -n "$(git -C "$TARGET_DIR" status --porcelain)" ]; then
-  echo "错误：${TARGET_DIR} 还有未提交的改动，请先提交或清理后再执行！"
-  exit 1
-fi
-
-# 2. 关闭对应 tmux session
-if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
-  tmux kill-session -t "$SESSION_NAME"
-  echo "已关闭 tmux session: ${SESSION_NAME}"
-fi
-
-# 3. 移除只读审查快照（可能带未跟踪的审稿文件，强制删）与任务 worktree
-if [ -d "$REVIEW_DIR" ]; then
-  git -C "$REPO_ROOT" worktree remove --force "$REVIEW_DIR"
-  echo "已移除审查快照: ${REVIEW_DIR}"
-fi
-if [ -d "$TARGET_DIR" ]; then
-  git -C "$REPO_ROOT" worktree remove "$TARGET_DIR"
-  echo "已移除 worktree: ${TARGET_DIR}"
-fi
-git -C "$REPO_ROOT" worktree prune
-
-# 4. 默认只安全删除已合并的分支（-d，未合并时会拒绝删除）
-if [ "$KEEP_BRANCH" != "--keep-branch" ] && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
-  git -C "$REPO_ROOT" branch -d "$BRANCH_NAME"
-  echo "已删除分支: ${BRANCH_NAME}"
-fi
+```bash
+ai-task-done demo
+ai-task-done demo --yes
 ```
 
 #### Mac 本地版：`cmux` 配合 worktree 快速启停
@@ -595,7 +486,7 @@ cmux-task() {
     target_dir="$HOME/worktrees/${repo_name}-${task_name}"
     if [[ ! -d "$target_dir" ]]; then
       git -C "$repo_root" worktree add -b "task/${task_name}" "$target_dir" "$base_ref"
-      [[ -f "${repo_root}/.env" ]] && ln -sf "${repo_root}/.env" "${target_dir}/.env"
+      # .env 默认不共享；确认需要时再手动链接主仓文件
     fi
   fi
 
@@ -657,7 +548,7 @@ zj-task() {
     target_dir="$HOME/worktrees/${repo_name}-${task_name}"
     if [ ! -d "$target_dir" ]; then
       git -C "$repo_root" worktree add -b "task/${task_name}" "$target_dir" "$base_ref"
-      [ -f "${repo_root}/.env" ] && ln -sf "${repo_root}/.env" "${target_dir}/.env"
+      # .env 默认不共享；确认需要时再手动链接主仓文件
     fi
   fi
 

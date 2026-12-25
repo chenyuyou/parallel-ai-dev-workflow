@@ -1,49 +1,53 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 用法（在主仓库目录下运行）：
-#   ai-task-done <任务名> [--keep-branch]
+usage() { echo '用法: ai-task-done <任务名> [--keep-branch] [--yes]'; }
+if [[ $# -lt 1 ]]; then usage >&2; exit 2; fi
+if [[ "$1" == -h || "$1" == --help ]]; then usage; exit 0; fi
+TASK_NAME="$1"; shift; KEEP_BRANCH=0; YES=0
+while (($#)); do
+  case "$1" in --keep-branch) KEEP_BRANCH=1;; --yes) YES=1;; *) echo "未知参数：$1" >&2; usage >&2; exit 2;; esac
+  shift
+done
+[[ "$TASK_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$ ]] || { echo '错误：任务名格式无效。' >&2; exit 2; }
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo '错误：请在主仓库或其 worktree 中运行。' >&2; exit 1; }
+# 在 linked worktree 里运行时统一用主仓库（worktree list 的第一项）命名
+MAIN_ROOT="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+[[ -n "$MAIN_ROOT" ]] && REPO_ROOT="$MAIN_ROOT"
+REPO_NAME="$(basename "$REPO_ROOT")"; WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
+TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"; REVIEW_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}-review"
+BRANCH_NAME="task/${TASK_NAME}"; SESSION_NAME="ai-${TASK_NAME}"
 
-if [ $# -lt 1 ]; then
-  echo "用法: ai-task-done <task-name> [--keep-branch]"
-  exit 1
+if [[ -d "$TARGET_DIR" ]]; then
+  if ! git -C "$REPO_ROOT" worktree list --porcelain | grep -Fqx "worktree $TARGET_DIR"; then
+    echo "错误：任务路径存在但不是登记的 worktree：$TARGET_DIR" >&2; exit 1
+  fi
+  if [[ -n "$(git -C "$TARGET_DIR" status --porcelain)" ]]; then
+    echo "错误：任务 worktree 有未提交或未跟踪内容，未执行任何清理：$TARGET_DIR" >&2; exit 1
+  fi
+fi
+if [[ -d "$REVIEW_DIR" ]] && ! git -C "$REPO_ROOT" worktree list --porcelain | grep -Fqx "worktree $REVIEW_DIR"; then
+  echo "错误：审查路径存在但不是登记的 worktree：$REVIEW_DIR" >&2; exit 1
 fi
 
-TASK_NAME="$1"
-KEEP_BRANCH="${2:-}"
-SESSION_NAME="ai-${TASK_NAME}"
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-REPO_NAME="$(basename "$REPO_ROOT")"
-WT_ROOT="${AI_WT_ROOT:-${HOME}/worktrees}"
-TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
-REVIEW_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}-review"
-BRANCH_NAME="task/${TASK_NAME}"
+echo '将执行以下清理：'
+if [[ -d "$TARGET_DIR" ]]; then echo "  移除已确认干净的任务 worktree：$TARGET_DIR"; fi
+if [[ -d "$REVIEW_DIR" ]]; then echo "  强制移除审查快照（其中未提交文件也会删除）：$REVIEW_DIR"; fi
+if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then echo "  关闭 tmux session：$SESSION_NAME"; fi
+if ((KEEP_BRANCH == 0)) && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
+  echo "  尝试安全删除已合并分支：$BRANCH_NAME"
+fi
+if ((YES == 0)); then echo '未执行。确认上述路径后重新运行并加 --yes。'; exit 0; fi
 
-# 1. 先检查 worktree 是否有未提交改动，防止误删
-if [ -d "$TARGET_DIR" ] && [ -n "$(git -C "$TARGET_DIR" status --porcelain)" ]; then
-  echo "错误：${TARGET_DIR} 还有未提交的改动，请先提交或清理后再执行！"
-  exit 1
-fi
-
-# 2. 关闭对应 tmux session
-if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
-  tmux kill-session -t "$SESSION_NAME"
-  echo "已关闭 tmux session: ${SESSION_NAME}"
-fi
-
-# 3. 移除只读审查快照（可能带未跟踪的审稿文件，强制删）与任务 worktree
-if [ -d "$REVIEW_DIR" ]; then
-  git -C "$REPO_ROOT" worktree remove --force "$REVIEW_DIR"
-  echo "已移除审查快照: ${REVIEW_DIR}"
-fi
-if [ -d "$TARGET_DIR" ]; then
-  git -C "$REPO_ROOT" worktree remove "$TARGET_DIR"
-  echo "已移除 worktree: ${TARGET_DIR}"
-fi
+if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then tmux kill-session -t "$SESSION_NAME"; fi
+if [[ -d "$REVIEW_DIR" ]]; then git -C "$REPO_ROOT" worktree remove --force "$REVIEW_DIR"; fi
+if [[ -d "$TARGET_DIR" ]]; then git -C "$REPO_ROOT" worktree remove "$TARGET_DIR"; fi
 git -C "$REPO_ROOT" worktree prune
-
-# 4. 默认只安全删除已合并的分支（-d，未合并时会拒绝删除）
-if [ "$KEEP_BRANCH" != "--keep-branch" ] && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
-  git -C "$REPO_ROOT" branch -d "$BRANCH_NAME"
-  echo "已删除分支: ${BRANCH_NAME}"
+if ((KEEP_BRANCH == 0)) && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
+  if git -C "$REPO_ROOT" branch -d "$BRANCH_NAME"; then
+    echo "已删除分支：$BRANCH_NAME"
+  else
+    echo "分支未合并或无法安全删除，已保留：$BRANCH_NAME" >&2
+  fi
 fi
+echo '清理完成。'

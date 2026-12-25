@@ -1,5 +1,13 @@
 # 本地优化说明（相对上游 main）
 
+## 2026-12-25：入口整理与脚本安全加固
+- README 增加按使用目标选择的入口，并说明通用工作流与 Mint/Ubuntu 个人配置的边界。
+- 新增 `scripts/ai-doctor` 检查依赖、Git 状态和已登记 worktree；新增 `scripts/check-scripts` 运行 Bash 语法检查，并在可用时调用 ShellCheck。
+- 加固 `ai-task`：校验任务名与参数、检测 tmux/Git 依赖、避免踩已有路径或分支；`.env` 不再默认软链接，需显式传 `--link-env`。
+- 加固 `ai-task-done`：先输出清理预览，要求 `--yes` 才执行；保留未提交内容检查，并验证审查快照确实是当前仓库登记的 worktree。
+- 复核修正：`check-scripts` 只匹配 shell 文件并对 `recipes/*.sh` 使用宽松 ShellCheck 规则；任务名不再允许点号（避免 tmux 会话名替换与 Git 分支名非法）；`ai-task-done` 从 linked worktree 运行也能定位主仓库；无参数返回非零，未合并分支保留时给出提示。
+- Linux 指南改为引用仓库内维护脚本，避免教程副本过期；同步更新 Mint 和从零上手教程中的安装、`.env` 和清理说明。
+
 ## 1. 审稿冻结边界（核心修订）
 - 原文 Step 2 写“冻结本轮快照”，实际只执行了 `git add -N .`，并没有冻结任何东西：`agy` 继续运行/编辑时，`codex` 审到的是中间状态，审稿结论不可复现。
 - 修订：在“三条铁律”和 Step 2 明确两种模式——

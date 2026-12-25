@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+ok=0; warn=0; fail=0
+check() {
+  local name="$1" required="$2" detail="$3"
+  if command -v "$name" >/dev/null 2>&1; then
+    printf '✓ %-12s %s\n' "$name" "$(command -v "$name")"; ((ok+=1))
+  elif [[ "$required" == yes ]]; then
+    printf '✗ %-12s 缺少；%s\n' "$name" "$detail"; ((fail+=1))
+  else
+    printf '! %-12s 未安装；%s\n' "$name" "$detail"; ((warn+=1))
+  fi
+}
+
+MODE="${1:-all}"
+case "$MODE" in
+  all) check git yes '安装 Git'; check tmux yes '安装 tmux'; check agy no '只有 ai-task 默认启动实施 Agent 时需要'; check codex no '只读审稿可按需安装 Codex'; check codex-review no '把仓库 scripts/codex-review 安装到 PATH'; check shellcheck no '静态检查脚本时建议安装 ShellCheck' ;;
+  task) check tmux yes '安装 tmux';;
+  worktree) check git yes '安装 Git';;
+  *) echo '用法: ai-doctor [all|task|worktree]' >&2; exit 2;;
+esac
+
+if command -v git >/dev/null 2>&1 && git rev-parse --show-toplevel >/dev/null 2>&1; then
+  root="$(git rev-parse --show-toplevel)"
+  printf '\nGit 仓库：%s\n' "$root"
+  if [[ -n "$(git -C "$root" status --porcelain)" ]]; then
+    echo '工作区状态：有未提交或未跟踪文件（创建 worktree 前请确认基准内容）。'
+  else echo '工作区状态：干净。'; fi
+  echo 'Worktree：'; git -C "$root" worktree list
+elif command -v git >/dev/null 2>&1; then
+  echo '当前目录不在 Git 仓库中；ai-task 普通模式仍可使用，--worktree 不能使用。'
+else
+  echo '当前目录不在 Git 仓库中；未检测到 Git，ai-task --worktree 不能使用。'
+fi
+printf '\n检查结果：%d 项可用，%d 项提示，%d 项缺失。\n' "$ok" "$warn" "$fail"
+((fail == 0))

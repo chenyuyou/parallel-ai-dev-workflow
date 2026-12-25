@@ -2,7 +2,35 @@
 
 > **Mac 本地 + Linux 桌面 + Linux 服务器** 三端多任务并行 AI 开发工作流指南，以及 **`agy` 实施 + `codex` 审稿**（辅以 `claude` 仲裁）双 Agent 协作闭环 SOP。
 
-完整实战文档请直接阅读：👉 **[AI多任务并行工作流指南.md](./AI多任务并行工作流指南.md)**
+## 从这里开始
+
+先按你的目标选入口，避免在多篇长文之间来回找：
+
+| 你的情况 | 建议入口 |
+|---|---|
+| 第一次接触终端分屏、Git 和 worktree | [从零上手教程](./从零上手-Ghostty-tmux-AI-Git-worktree.md)，再看 [快速上手](./快速上手-AI效率工作流.md) |
+| 已会 Git，想搭建多 Agent 工作流 | [AI 多任务并行工作流指南](./AI多任务并行工作流指南.md) |
+| 只想运行仓库脚本 | 先执行 `scripts/ai-doctor`，再看下面脚本说明 |
+| 配置 Linux Mint 个人工具栈或迁移机器 | [Mint 工具集安装教程](./Linux-Mint配套工具集安装与实战教程.md) 和 [mint-tools README](./scripts/mint-tools/README.md) |
+| 只想了解工具选择与日常配置 | [工具与 AI 效率指南](./工具与AI效率指南.md) |
+
+本仓库分为两层：根目录指南和 `scripts/` 中的 tmux / Git worktree 工作流可独立复用；`scripts/mint-tools/`、Mint 工具栈文档和迁移包脚本是 Linux Mint/Ubuntu 用户级配置示例，包含特定发行版、软件源和个人偏好。迁移配置前请先检查其中的启用软件清单和 systemd 定时器。
+
+### 脚本快速检查
+
+```bash
+scripts/ai-doctor                 # 查看常用依赖、Git 状态和 worktree
+scripts/ai-doctor task            # 只检查 ai-task 的 tmux 依赖
+scripts/check-scripts             # bash -n；安装 ShellCheck 后也会执行静态检查
+```
+
+`ai-task <name> --worktree` 创建隔离分支与 worktree；`.env` 默认不共享，需要时明确加 `--link-env`。`ai-task-done <name>` 先列出清理范围，必须加 `--yes` 才会实际关闭会话和移除 worktree；它会拒绝清理有未提交内容的任务 worktree。
+
+```bash
+AI_WT_ROOT="$HOME/worktrees" scripts/ai-task demo --worktree
+scripts/ai-task demo --worktree --link-env
+scripts/ai-task-done demo --yes
+```
 
 > 刚接触 tmux / worktree 的新手建议先看：**[从零上手-Ghostty-tmux-AI-Git-worktree.md](./从零上手-Ghostty-tmux-AI-Git-worktree.md)**（按「建文件夹 → tmux → 让 AI 建 Git 仓库 → Git 基础 → worktree」的顺序，含替代命令）。
 > macOS 配套工具安装实战请看：**[macOS-cmux配套工具集安装与实战教程.md](./macOS-cmux配套工具集安装与实战教程.md)**（`cmux` + `lazygit` + `delta` + `uv` + `fzf`/`zoxide`/`rg`/`glow` + SSH/`mosh` 全流程）。

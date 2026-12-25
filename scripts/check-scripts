@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+
+# 收集 shell 脚本：所有 *.sh 文件，以及 scripts/ 下带 shell shebang 的无扩展名脚本。
+# 非 shell 文件（如 ai-pair.kdl / *.json / *.conf）不参与检查。
+shell_files=()
+while IFS= read -r f; do
+  case "$f" in
+    *.sh) shell_files+=("$f") ;;
+    *)
+      first=""; IFS= read -r first < "$f" || true
+      case "$first" in
+        '#!'*bash*|'#!'*'/sh'*|'#!'*' sh'*) shell_files+=("$f") ;;
+      esac
+      ;;
+  esac
+done < <(find "$ROOT/scripts" -type f -print | sort)
+
+if ((${#shell_files[@]} == 0)); then echo '没有找到 shell 脚本。' >&2; exit 1; fi
+for f in "${shell_files[@]}"; do bash -n "$f"; printf '语法通过：%s\n' "${f#"$ROOT"/}"; done
+
+# recipes/*.sh 是被 local-tools source 的片段（无 shebang、变量由调用方使用），单独用较宽松的规则检查。
+full=(); snippets=()
+for f in "${shell_files[@]}"; do
+  case "$f" in
+    */recipes/*.sh) snippets+=("$f") ;;
+    *) full+=("$f") ;;
+  esac
+done
+if command -v shellcheck >/dev/null 2>&1; then
+  if ((${#full[@]})); then shellcheck -x "${full[@]}"; fi
+  if ((${#snippets[@]})); then shellcheck -s bash -S warning -e SC2034 "${snippets[@]}"; fi
+  echo 'ShellCheck 通过。'
+else
+  echo 'ShellCheck 未安装，已完成 bash -n 语法检查；安装 ShellCheck 后可补做静态分析。'
+fi
+
+json_file="$ROOT/scripts/mint-tools/claude-settings.local.json"
+if [[ -f "$json_file" ]]; then
+  if command -v jq >/dev/null 2>&1; then
+    jq -e . "$json_file" >/dev/null
+    echo 'JSON 结构通过：scripts/mint-tools/claude-settings.local.json'
+  else
+    echo 'jq 未安装，跳过 claude-settings.local.json 结构检查。'
+  fi
+fi
+for unit in local-tools-update.service local-tools-update.timer; do
+  [[ -s "$ROOT/scripts/mint-tools/systemd/$unit" ]] || { echo "缺少或为空：scripts/mint-tools/systemd/$unit" >&2; exit 1; }
+done
+echo 'systemd service/timer 文件存在且非空。'

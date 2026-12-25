@@ -391,11 +391,12 @@ codex exec -s read-only -o .review/round-1.md \
 
 ```bash
 git merge --no-ff task/hello -m "merge: hello"
-ai-task-done hello
+ai-task-done hello       # 先预览清理范围
+ai-task-done hello --yes # 确认后执行
 git worktree list
 ```
 
-**在做什么**：合并分支；关 `ai-hello` 会话、删 worktree、删已合并分支。
+**在做什么**：合并分支；确认后关 `ai-hello` 会话、删干净的 worktree、尝试安全删除已合并分支。若任务 worktree 还有未提交或未跟踪内容，脚本会停止。
 
 **替代**：手动等价三步：
 

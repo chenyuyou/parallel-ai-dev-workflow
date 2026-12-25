@@ -144,7 +144,7 @@ cmux-task() {
     target_dir="${wt_root}/${repo_name}-${task_name}"
     if [[ ! -d "$target_dir" ]]; then
       git -C "$repo_root" worktree add -b "task/${task_name}" "$target_dir" "$base_ref"
-      [[ -f "${repo_root}/.env" ]] && ln -sf "${repo_root}/.env" "${target_dir}/.env"
+      # .env 默认不共享；确认需要后再手动建立软链接，避免意外暴露本地密钥。
     fi
   fi
 

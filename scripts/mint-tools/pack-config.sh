@@ -51,12 +51,13 @@ chmod 755 "$DEST/install.sh" "$DEST/home/.local/bin/local-tools" "$DEST/home/.lo
 {
   echo "local-tools-config 打包清单"
   echo "打包时间: $(date '+%F %T')"
-  echo "来源机器: $(hostname) ($(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-Linux}"))"
+  OS_PRETTY="$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | tr -d '"')"
+  echo "来源机器: $(hostname) (${OS_PRETTY:-Linux})"
   echo
   echo "文件："
   echo "  install.sh                                    一键部署脚本（--help）"
   echo "  enabled.conf                                  启用列表（决定自动更新哪些）"
-  echo "  recipes/*.sh                                  $(ls "$SRC_CFG"/recipes/*.sh 2>/dev/null | wc -l) 个配方"
+  echo "  recipes/*.sh                                  $(find "$SRC_CFG/recipes" -maxdepth 1 -type f -name '*.sh' 2>/dev/null | wc -l) 个配方"
   echo "  home/.local/bin/local-tools                   软件管家"
   echo "  home/.local/bin/user-update                   每周更新入口（local-tools + flatpak + 失败通知）"
   echo "  home/.config/systemd/user/local-tools-update.service / .timer"

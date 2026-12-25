@@ -180,7 +180,8 @@ cmd_update() {
 }
 
 cmd_install() {
-  local n="${1:-}"; [ -n "$n" ] && [ "$n" != "-y" ] || { err "用法: local-tools install <名字>"; return 1; }
+  local n="${1:-}"
+  if [ -z "$n" ] || [ "$n" = "-y" ]; then err "用法: local-tools install <名字>"; return 1; fi
   load_recipe "$n" || return 1
   do_install || { err "$n 安装失败"; return 1; }
   is_enabled "$n" || printf '%s\n' "$n" >> "$ENABLED_FILE"
@@ -214,7 +215,7 @@ cmd_disable() {
   say "已停用 $n（软件不会删除，用 remove 卸载）"
 }
 
-cmd_log() { [ -f "$LOG_FILE" ] && tail -n "${1:-20}" "$LOG_FILE" || say "暂无日志"; }
+cmd_log() { if [ -f "$LOG_FILE" ]; then tail -n "${1:-20}" "$LOG_FILE"; else say "暂无日志"; fi; }
 
 cmd_new() { # 生成一份新配方模板
   local n="${1:-}"; [ -n "$n" ] || { err "用法: local-tools new <名字>"; return 1; }
