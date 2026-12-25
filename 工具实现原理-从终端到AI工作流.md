@@ -265,6 +265,58 @@ Bash 脚本，顺序执行：
 
 Flatpak 应用安装在用户级仓库（`~/.local/share/flatpak`），更新不需要 root。
 
+## 7.5 Python 环境：系统 Python 与 uv 的分工
+
+本机有两套互不干扰的 Python 体系：
+
+```
+┌─ 系统 Python（apt）─────────────────────────────────────────────┐
+│ /usr/bin/python3 → Python 3.12.3                                │
+│ 依赖来自 /usr/lib/python3/dist-packages 与 ~/.local/lib/python3.12/... │
+│ 使用者：md2office（#!/usr/bin/env python3）、local-tools、ai-alert、 │
+│         系统脚本、systemd 用户服务                                │
+│ 受 PEP 668 EXTERNALLY-MANAGED 保护，不允许直接 pip install 到系统 │
+└─────────────────────────────────────────────────────────────────┘
+┌─ 项目 Python（uv）──────────────────────────────────────────────┐
+│ uv python install 下载的独立 CPython → ~/.local/share/uv/python/  │
+│ 每个项目一个 .venv（基于 pyproject.toml + uv.lock + .python-version）│
+│ 只在 `uv run ...`、`uv venv`、`uv sync`、`uv tool` 或显式        │
+│ `source .venv/bin/activate` 后生效                               │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+- `python3` 默认解析到 `/usr/bin/python3`（apt）；`uv` 不会全局替换它
+- `uv` 目前只用于按项目隔离环境与依赖，尚未下载独立 Python 版本、也未安装 `uv tool`
+- **不要**把 `~/.local/bin/python3` 指向 uv 的 Python：`md2office` 等脚本的 `#!/usr/bin/env python3` 会找到 venv/uv Python，缺少 apt 里的 `python-docx`/`openpyxl`/`Pillow` 而报错
+- 在项目里优先用 `uv run python ...`，不要长期 `source .venv/bin/activate` 改动整个 shell；若已激活，运行 `md2office` 前先 `deactivate` 或直接用 `/usr/bin/python3`
+
+### 按项目使用不同 Python 版本
+
+```bash
+uv python install 3.12 3.13       # 安装 uv 管理的独立 CPython（不上覆盖系统）
+cd ~/research/paper-a
+uv python pin 3.13                # 写入项目 .python-version（提交到 Git）
+uv init --app --python 3.13       # 新项目直接指定版本
+uv add numpy pandas matplotlib    # 写入 pyproject.toml + uv.lock，生成 .venv
+uv run python analysis.py         # 自动使用项目锁定的 Python 与环境
+```
+
+`uv python install 3.13 --default` / `uv python pin --global 3.13` 只影响 uv 自己创建环境时的默认版本，不会改 shell 的 `python3`。
+
+### 让 AI 工具默认知道“用 uv”
+
+AI CLI 启动时读取固定的指令文件，把 uv 约定写进这些文件的**全局版**即可覆盖所有新项目：
+
+| 工具 | 全局指令文件 | 项目级文件（可选） |
+|---|---|---|
+| Claude Code | `~/.claude/CLAUDE.md` | 项目根目录 `CLAUDE.md` |
+| AGY（Antigravity CLI） | `~/.gemini/GEMINI.md` | 项目根目录 `GEMINI.md`（或 `AGENTS.md`） |
+| Codex | `~/.codex/AGENTS.md` | 项目根目录 `AGENTS.md` |
+
+规则内容（本机已写入上述全局文件）：新建/运行 Python 项目一律 `uv init`/`uv add`/`uv run`/`uv venv`，不用系统 `pip install`，提交 `pyproject.toml` + `uv.lock`，`.venv/` 不入 Git。项目级文件只在某个项目需要额外覆盖（例如固定 3.13）时才需要。
+
+---
+
 ## 8. Claude Code / Codex / AGY 是什么
 
 它们都是**普通命令行程序**，运行在某个 tmux pane 的 shell 里：

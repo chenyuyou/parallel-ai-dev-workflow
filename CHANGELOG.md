@@ -118,3 +118,7 @@
 ## 22. 记录 Python 项目统一使用 uv 的约定（2026-12-25）
 - `工具与AI效率指南.md` 新增「1.5 Python 项目：统一使用 uv 管理（本机约定）」：说明系统 Python 3.12.3 由 apt 管理并有 PEP 668 保护，不用 pixi/conda，所有新项目用 `uv init`/`uv add`/`uv run`/`uv venv`，提交 `pyproject.toml` + `uv.lock`，并给出给 AI 的约定。
 - `新装工具入门教程.md` uv 小节和 `快速上手-AI效率工作流.md` 速查表同步该约定；`~/Documents` 下阅读版同步更新。
+
+## 23. 原理篇补充 Python/uv 分工与 AI 指令配置（2026-12-25）
+- `工具实现原理-从终端到AI工作流.md` 新增「7.5 Python 环境：系统 Python 与 uv 的分工」：两套 Python 的边界、为什么不全局替换 `python3`、按项目固定版本的方法，以及 Claude/AGY/Codex 全局指令文件对照表。
+- 本机 `~/.claude/CLAUDE.md`、`~/.gemini/GEMINI.md`、`~/.codex/AGENTS.md`、`~/AGENTS.md` 写入「Python 项目规范（uv）」。
