@@ -109,3 +109,8 @@
 - 新增 `scripts/mint-tools/mdopen`：将本机 `.md` 打开方式选择器归档进仓库；修复选择「仅用默认编辑器」时 `xdg-open` 再次调用 `mdopen` 的递归问题，改为直接调用 `xed`。
 - 本机默认 `.md` 打开方式设为 `mdview.desktop`（pandoc 转 HTML 后在默认浏览器只读打开，带目录）；`mdopen` 保留为右键「打开方式」/命令行选择器。
 - 文档同步：`快速上手-AI效率工作流.md`、`从零上手-Ghostty-tmux-AI-Git-worktree.md`、`scripts/mint-tools/README.md`。
+
+## 21. Markdown 双击默认改为 MarkText（2026-12-25）
+- 本机 `text/markdown` / `text/x-markdown` 默认程序由 `mdview.desktop` 改为 `com.github.marktext.marktext.desktop`（MarkText 专用 Markdown 编辑器；其 Flatpak 入口带 `%F`，双击可将文件传入）。
+- `mdview` 保留为命令行只读渲染（pandoc 转 HTML 后在浏览器打开，带目录）；`mdopen` 作为右键/命令行选择器保留。
+- 同步 `从零上手-Ghostty-tmux-AI-Git-worktree.md`、`快速上手-AI效率工作流.md` 说明。

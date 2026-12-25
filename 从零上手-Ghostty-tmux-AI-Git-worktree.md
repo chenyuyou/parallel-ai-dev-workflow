@@ -440,7 +440,7 @@ git worktree prune
 
 **复制粘贴**：Ghostty 拖选即复制，`Ctrl+Shift+V` 粘贴；tmux 里 `Ctrl+a [` → `v` 选 → `y` 复制 → `Ctrl+a ]` 粘贴，`q` 退出；`Shift+拖选` 绕开 tmux 鼠标捕获。
 
-**Markdown**：双击 `.md` 默认用 `mdview`（pandoc 转 HTML，在默认浏览器中只读打开）；右键「打开方式」可选 MarkText / Zettlr / mdview / xed，或命令行 `mdopen 文件.md` 弹选择器。
+**Markdown**：双击 `.md` 默认用 **MarkText**（专用 Markdown 编辑器）打开；右键「打开方式」可选 Zettlr / mdview / xed，或命令行 `mdopen 文件.md` 弹选择器。`mdview 文件.md` 仍可用（pandoc 转 HTML 后在浏览器只读查看，带目录）。切换双击默认：`xdg-mime default <MarkText 或 mdview>.desktop text/markdown text/x-markdown`。
 
 ---
 
