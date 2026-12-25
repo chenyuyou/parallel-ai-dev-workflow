@@ -100,3 +100,7 @@
 ## 18. 新增 Ghostty + tmux 学术 AI 练习计划（2026-12-25）
 - 新增 `Ghostty-tmux-学术AI练习计划.md`：按天安排 6 个小练习（会话脱离/回来 → 窗口与分屏 → 学术工作台 → `ai-tmux` 与提醒 → Git/worktree → 综合演练），每步带命令、验收标准和 tmux 命令/按键对照表。
 - README「从这里开始」与文档入口补充该计划。
+
+## 19. 新增工具实现原理文档（2026-12-25）
+- 新增 `工具实现原理-从终端到AI工作流.md`：从进程/PTY 讲起，解释 Ghostty 终端模拟器、zsh shell、tmux client-server 与 session/window/pane、命令/按键/内部命令的对应、Git worktree、`ai-tmux`/`ai-alert`/`ai-task`/`ai-task-done`/`ai-review-save`/`ai-doctor`/`check-scripts` 的实现逻辑、`local-tools` + systemd 定时器 + Flatpak 更新链路，以及常见疑惑速答。
+- README 入口表与文档链接补充该原理篇。

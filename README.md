@@ -10,6 +10,7 @@
 |---|---|
 | 第一次接触终端分屏、Git 和 worktree | [从零上手教程](./从零上手-Ghostty-tmux-AI-Git-worktree.md)，再看 [快速上手](./快速上手-AI效率工作流.md) |
 | 想按天练习 Ghostty + tmux 来服务学术与 AI 工作 | [Ghostty + tmux 学术 AI 练习计划](./Ghostty-tmux-学术AI练习计划.md)（每天 15–20 分钟，含验收标准） |
+| 想搞懂这些工具底层怎么配合 | [工具实现原理：从终端到 AI 工作流](./工具实现原理-从终端到AI工作流.md)（PTY、Ghostty、zsh、tmux、Git worktree、脚本与 systemd） |
 | 已会 Git，想搭建多 Agent 工作流 | [AI 多任务并行工作流指南](./AI多任务并行工作流指南.md) |
 | 只想运行仓库脚本 | 先执行 `scripts/ai-doctor`，再看下面脚本说明 |
 | 配置 Linux Mint 个人工具栈或迁移机器 | [Mint 工具集安装教程](./Linux-Mint配套工具集安装与实战教程.md) 和 [mint-tools README](./scripts/mint-tools/README.md) |
@@ -39,6 +40,7 @@ scripts/ai-task-done demo --yes
 > Linux Mint 本机日常工具栈与 AI 效率总览：**[工具与AI效率指南.md](./工具与AI效率指南.md)**（`local-tools` 非 apt 软件管家、zsh/atuin/fzf-tab/zoxide、tmux 插件与 `ai-tmux`/`ai-alert`、Claude/Codex/AGY 协作套路）。
 > 新装工具动手教程：**[新装工具入门教程.md](./新装工具入门教程.md)**（Flameshot、CopyQ、Zathura、PDF Arranger、OCRmyPDF、ffmpeg、Nerd Font、uv、shellcheck、tldr、git-delta、lazygit、restic，附 4 周练习计划）。
 > 上述两文配套脚本：**[scripts/mint-tools/](./scripts/mint-tools/)**（`local-tools` 管家 + 配方、`user-update` 每周自动更新入口、`systemd/` 定时器单元、`ai-tmux`、`ai-alert`、`md-popup`、`tldr-update`、增强版 `tmux.conf`）。
+> 工具原理：**[工具实现原理-从终端到AI工作流.md](./工具实现原理-从终端到AI工作流.md)**（PTY/终端模拟器/shell/tmux client-server/Git worktree/自建脚本/systemd 自动更新，一图看懂）。
 > 按天练习（学术 + AI 场景）：**[Ghostty-tmux-学术AI练习计划.md](./Ghostty-tmux-学术AI练习计划.md)**（6 天小练习 + 验收标准 + 速查表）。
 > 30 分钟速成实践（推荐从这里开始）：**[快速上手-AI效率工作流.md](./快速上手-AI效率工作流.md)**（一页速查表、Zellij `zai`/`zaip` 与 tmux `ai-tmux` 工作流、Claude/Codex/AGY 三件套配合、故障速查）。
 > 互动演示：`extras/tmux-three-layers.html`（浏览器打开，可操作 Session / Window / Pane）。
