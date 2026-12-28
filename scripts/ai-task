@@ -75,7 +75,7 @@ fi
 AGY_CMD="${AGY_CMD:-agy}"; CODE_REVIEW_CMD="${CODE_REVIEW_CMD:-codex-review}"
 tmux new-session -d -s "$SESSION_NAME" -n work -c "$TARGET_DIR"
 LEFT_PANE="$(tmux list-panes -t "${SESSION_NAME}:work" -F '#{pane_id}' | head -n1)"
-RIGHT_PANE="$(tmux split-window -h -p 42 -t "$LEFT_PANE" -P -F '#{pane_id}' -c "$TARGET_DIR")"
+RIGHT_PANE="$(tmux split-window -h -l 42% -t "$LEFT_PANE" -P -F '#{pane_id}' -c "$TARGET_DIR")"
 tmux send-keys -t "$LEFT_PANE" "$AGY_CMD" C-m
 tmux send-keys -t "$RIGHT_PANE" "$CODE_REVIEW_CMD" C-m
 tmux new-window -t "$SESSION_NAME" -n shell -c "$TARGET_DIR"
