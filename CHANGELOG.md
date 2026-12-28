@@ -6,6 +6,7 @@
   - Air-14 专属：合盖不休眠（EC 查询 0x21 UCSI 事件立即唤醒 s2idle → `acpi.ec_no_wakeup=1`）、Wi-Fi AX200 偶发不枚举（`pcie_aspm=off`）、电池 `Long_Life` 与 `battery-mode`、主机名改为 `Air-14`、触摸板 Xorg 配置笔误导致 lightdm 无法启动的修复。
   - T460：原有配置沿用原文档基线；补充「需要同步到 T460 的修复」——同样存在 Cinnamon 工作区快捷键与 Ghostty 分屏冲突、Ctrl+Enter 全屏与 Claude Code 冲突，给出了应加入 `~/.config/ghostty/config` 的具体配置。
 - 新增 [双AI协作-写与审-上手指南.md](./双AI协作-写与审-上手指南.md)：`agy` 写 + `codex-review` 审的逐步操作、原理、tmux/zellij/Ghostty 分屏方案与故障速查；README 入口表增加对应链接。
+- 同步 [本机配置修复记录.md](./本机配置修复记录.md)：Air-14 本机原始修复记录（含未分层的排查过程与时间线），与「多机配置与修复记录」互为详略。
 
 ## 2026-12-25：入口整理与脚本安全加固
 - README 增加按使用目标选择的入口，并说明通用工作流与 Mint/Ubuntu 个人配置的边界。

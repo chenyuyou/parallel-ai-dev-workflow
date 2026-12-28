@@ -14,7 +14,7 @@
 | 已会 Git，想搭建多 Agent 工作流 | [AI 多任务并行工作流指南](./AI多任务并行工作流指南.md) |
 | 只想运行仓库脚本 | 先执行 `scripts/ai-doctor`，再看下面脚本说明 |
 | 配置 Linux Mint 个人工具栈或迁移机器 | [Mint 工具集安装教程](./Linux-Mint配套工具集安装与实战教程.md) 和 [mint-tools README](./scripts/mint-tools/README.md) |
-| 查看两台机器（T460 / Air-14）各自的配置与修复、或新手走一遍「agy 写 + codex 审」 | [多机配置与修复记录](./多机配置与修复记录.md)、[双 AI 协作上手指南](./双AI协作-写与审-上手指南.md) |
+| 查看两台机器（T460 / Air-14）各自的配置与修复、或新手走一遍「agy 写 + codex 审」 | [多机配置与修复记录](./多机配置与修复记录.md)、[Air-14 本机原始修复记录](./本机配置修复记录.md)、[双 AI 协作上手指南](./双AI协作-写与审-上手指南.md) |
 | 只想了解工具选择与日常配置 | [工具与 AI 效率指南](./工具与AI效率指南.md) |
 
 本仓库分为两层：根目录指南和 `scripts/` 中的 tmux / Git worktree 工作流可独立复用；`scripts/mint-tools/`、Mint 工具栈文档和迁移包脚本是 Linux Mint/Ubuntu 用户级配置示例，包含特定发行版、软件源和个人偏好。迁移配置前请先检查其中的启用软件清单和 systemd 定时器。
