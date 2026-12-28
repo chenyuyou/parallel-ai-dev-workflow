@@ -1,6 +1,7 @@
 # 本地优化说明（相对上游 main）
 
 ## 2026-12-28：多机配置与修复记录（Air-14 新机）
+- 新增 [ai-命令分场景使用指南.md](./ai-命令分场景使用指南.md)：按「已有 Git 项目正式任务 / 临时小改 / 通用多 AI 工作台 / 全新项目 / 回到已有任务 / 审稿保存 / 收尾清理 / 检查提醒」分场景说明 `ai-task`、`ai-tmux`、`ai-review-save`、`ai-task-done`、`ai-alert`、`ai-doctor` 的用法与内部逻辑（worktree、tmux 会话、`.review`、安全清理），README 入口表增加链接。
 - 新增 [多机配置与修复记录.md](./多机配置与修复记录.md)：明确仓库管理的两台 Linux Mint 机器（T460 旧机、Air-14 = 小新 Air 14+ ACN 2021），分「共同配置」与「各机器专属」记录。
   - 共同：Git 身份与 `.review/` 忽略、双 AI 协作脚本、zsh-autocomplete 段错误修复、Ghostty 快捷键（Ctrl+Enter / 分屏改绑 `Super+Ctrl+方向键`）与滚动倍率、libinput 触摸板滚动持久化（必须写 `Driver "libinput"`）。
   - Air-14 专属：合盖不休眠（EC 查询 0x21 UCSI 事件立即唤醒 s2idle → `acpi.ec_no_wakeup=1`）、Wi-Fi AX200 偶发不枚举（`pcie_aspm=off`）、电池 `Long_Life` 与 `battery-mode`、主机名改为 `Air-14`、触摸板 Xorg 配置笔误导致 lightdm 无法启动的修复。
