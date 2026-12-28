@@ -1,5 +1,12 @@
 # 本地优化说明（相对上游 main）
 
+## 2026-12-28：多机配置与修复记录（Air-14 新机）
+- 新增 [多机配置与修复记录.md](./多机配置与修复记录.md)：明确仓库管理的两台 Linux Mint 机器（T460 旧机、Air-14 = 小新 Air 14+ ACN 2021），分「共同配置」与「各机器专属」记录。
+  - 共同：Git 身份与 `.review/` 忽略、双 AI 协作脚本、zsh-autocomplete 段错误修复、Ghostty 快捷键（Ctrl+Enter / 分屏改绑 `Super+Ctrl+方向键`）与滚动倍率、libinput 触摸板滚动持久化（必须写 `Driver "libinput"`）。
+  - Air-14 专属：合盖不休眠（EC 查询 0x21 UCSI 事件立即唤醒 s2idle → `acpi.ec_no_wakeup=1`）、Wi-Fi AX200 偶发不枚举（`pcie_aspm=off`）、电池 `Long_Life` 与 `battery-mode`、主机名改为 `Air-14`、触摸板 Xorg 配置笔误导致 lightdm 无法启动的修复。
+  - T460：暂无新增修复记录，沿用原文档基线。
+- 新增 [双AI协作-写与审-上手指南.md](./双AI协作-写与审-上手指南.md)：`agy` 写 + `codex-review` 审的逐步操作、原理、tmux/zellij/Ghostty 分屏方案与故障速查；README 入口表增加对应链接。
+
 ## 2026-12-25：入口整理与脚本安全加固
 - README 增加按使用目标选择的入口，并说明通用工作流与 Mint/Ubuntu 个人配置的边界。
 - 新增 `scripts/ai-doctor` 检查依赖、Git 状态和已登记 worktree；新增 `scripts/check-scripts` 运行 Bash 语法检查，并在可用时调用 ShellCheck。
