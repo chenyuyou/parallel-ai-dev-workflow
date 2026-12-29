@@ -247,6 +247,9 @@ if ((DRY_RUN)); then
 fi
 
 command -v tmux >/dev/null 2>&1 || { echo "缺少依赖：tmux" >&2; exit 1; }
+# 记录本次调用前 tmux server 是否已运行：首次启动 server 会触发 tmux-continuum 自动恢复
+TMUX_SERVER_WAS_RUNNING=1
+tmux list-sessions >/dev/null 2>&1 || TMUX_SERVER_WAS_RUNNING=0
 if tmux has-session -t "=${SESSION_NAME}" 2>/dev/null; then
   echo "Session ${SESSION_NAME} 已存在，直接进入..."
   if ((DETACH)); then exit 0; fi
@@ -303,6 +306,17 @@ tmux send-keys -t "$RIGHT_PANE" "$REVIEWER_CMD" C-m
 tmux new-window -t "=${SESSION_NAME}" -n shell -c "$TARGET_DIR"
 tmux select-window -t "=${SESSION_NAME}:work"
 tmux select-pane -t "$LEFT_PANE"
+
+# tmux-continuum 会在 server 首次启动约 1 秒后自动恢复旧会话；其 restore_state 会执行
+# switch-client 把刚连上的客户端切回快照里的旧会话，导致用户看不到新建的双栏会话。
+# 若本次是从无 server 状态启动的，先等自动恢复流程结束再 attach，客户端就会停留在新会话。
+if ((TMUX_SERVER_WAS_RUNNING == 0)) && [[ -z "${TMUX:-}" ]] && ((DETACH == 0)); then
+  sleep 1.5
+  for _ in $(seq 1 30); do
+    pgrep -f 'tmux-(resurrect|continuum)/scripts/(restore|continuum_restore)\.sh' >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+fi
 
 echo "已创建 tmux 任务会话: ${SESSION_NAME}"
 echo "  目录:   ${TARGET_DIR}"

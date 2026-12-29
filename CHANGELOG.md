@@ -2,6 +2,11 @@
 
 ## 2026-12-29
 
+### 修复 `ai-task` 首次启动 tmux 时客户端被自动恢复切走
+- 现象：T460 在 tmux server 未运行时执行 `ai-task new --worktree`，看起来只打开了旧的 `paper` 会话、右侧审查窗格“没打开”；实际新会话 `ai-new` 已正确创建双栏（左 `agy`、右 `codex -s read-only`）。
+- 根因：`tmux new-session -d` 首次启动 server 后，`tmux-continuum` 约 1 秒自动恢复上次快照并执行 `tmux-resurrect` 的 `restore_state` → `switch-client -t paper`，把刚 attach 到 `ai-new` 的客户端切回旧会话。
+- 修复（`os/linux-mint/scripts/ai-task`）：记录调用前 server 是否已运行；若本次是首次启动且将要 attach，先等待自动恢复流程（`continuum_restore.sh` / `restore.sh`）结束，再 attach 到新会话。
+
 ### 本机配置回写仓库（Air-14 → `os/linux-mint/mint-tools/`）
 - `recipes/node.sh`：采纳本机更安全的版本——升级前记录 `npm ls -g` 全局包（claude/codex 等），替换 `~/.local/node` 后自动重装，并校验解压目录完整、失败时清理临时目录，避免升级 Node 冲掉 npm 全局包。
 - 新增 `ghostty-config`：把 Air-14 实际使用并通过 `ghostty +validate-config` 的完整 Ghostty 配置（字体、Catppuccin Mocha、`copy-on-select = both`、右键复制/粘贴、`Shift+Insert`、`command = /usr/bin/zsh`、Ctrl+Enter/F11、`super+ctrl+方向键` 分屏切换）纳入仓库；`Linux-Mint配套工具集安装与实战教程.md` 3.1 节改为直接引用该文件，不再内嵌精简旧版。
