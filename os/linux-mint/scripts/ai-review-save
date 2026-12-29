@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# ai-review-save (Linux / tmux 专属升级版)
+# 把 ai-<task> 会话的审稿窗格输出（或 codex 只读审查输出）落盘到 .review/round-<round>.md
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+用法: ai-review-save <任务名> <轮次> [选项]
+
+选项:
+  --lines <N>     抓屏模式回溯行数（默认 2000）
+  --codex         不抓屏，直接运行只读 codex review 输出纯净 Markdown
+  --base <分支>   配合 --codex 使用：对比指定基准分支（默认审未提交改动 --uncommitted）
+  -h, --help      显示帮助
+USAGE
+}
+
+if [[ $# -lt 1 ]]; then usage >&2; exit 2; fi
+if [[ "$1" == "-h" || "$1" == "--help" ]]; then usage; exit 0; fi
+if [[ $# -lt 2 ]]; then usage >&2; exit 2; fi
+
+TASK_NAME="$1"
+ROUND="$2"
+shift 2
+
+LINES=2000
+USE_CODEX=0
+BASE_BRANCH=""
+
+while (($#)); do
+  case "$1" in
+    --lines)
+      if (($# < 2)); then echo "错误：--lines 需要数字参数。" >&2; exit 2; fi
+      LINES="$2"; shift
+      ;;
+    --codex) USE_CODEX=1 ;;
+    --base)
+      if (($# < 2)); then echo "错误：--base 需要分支名。" >&2; exit 2; fi
+      BASE_BRANCH="$2"; shift
+      ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "未知参数：$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+SESSION_NAME="ai-${TASK_NAME}"
+WT_ROOT="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${AI_WT_ROOT:-${HOME}/worktrees}")"
+
+TARGET_DIR=""
+if command -v tmux >/dev/null 2>&1 && tmux has-session -t "=${SESSION_NAME}" 2>/dev/null; then
+  SAVED_DIR="$(tmux show-options -t "${SESSION_NAME}" -qv @target_dir 2>/dev/null || true)"
+  [[ -n "$SAVED_DIR" && -d "$SAVED_DIR" ]] && TARGET_DIR="$SAVED_DIR"
+fi
+
+if [[ -z "$TARGET_DIR" ]]; then
+  REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    echo "请在任务仓库或 worktree 内运行" >&2
+    exit 1
+  }
+  MAIN_ROOT="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [[ -n "$MAIN_ROOT" ]] && REPO_ROOT="$MAIN_ROOT"
+  REPO_NAME="$(basename "$REPO_ROOT")"
+  CANDIDATE="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+  if [[ -d "$CANDIDATE" ]]; then
+    TARGET_DIR="$CANDIDATE"
+  else
+    TARGET_DIR="$REPO_ROOT"
+  fi
+fi
+
+mkdir -p "${TARGET_DIR}/.review"
+OUT="${TARGET_DIR}/.review/round-${ROUND}.md"
+
+if ((USE_CODEX)); then
+  command -v codex >/dev/null 2>&1 || { echo "缺少依赖：codex" >&2; exit 1; }
+  echo "正在运行只读 Codex 审稿并落盘到 ${OUT} ..."
+  if [[ -n "$BASE_BRANCH" ]]; then
+    (cd "$TARGET_DIR" && codex review --base "$BASE_BRANCH") > "$OUT"
+  else
+    (cd "$TARGET_DIR" && codex review --uncommitted) > "$OUT"
+  fi
+else
+  command -v tmux >/dev/null 2>&1 || { echo "缺少依赖：tmux" >&2; exit 1; }
+  RIGHT_PANE="$(tmux show-options -t "${SESSION_NAME}" -qv @review_pane 2>/dev/null || true)"
+  if [[ -n "$RIGHT_PANE" ]] && ! tmux list-panes -t "=${SESSION_NAME}:work" -F '#{pane_id}' 2>/dev/null | grep -Fqx "$RIGHT_PANE"; then
+    RIGHT_PANE=""
+  fi
+  if [[ -z "$RIGHT_PANE" ]]; then
+    RIGHT_PANE="$(tmux list-panes -t "=${SESSION_NAME}:work" -F '#{pane_id}' 2>/dev/null | sed -n 2p)"
+  fi
+  if [[ -z "$RIGHT_PANE" ]]; then
+    echo "找不到 tmux 会话 ${SESSION_NAME} 的审稿窗格（可改用 --codex 直接生成审稿）" >&2
+    exit 1
+  fi
+  tmux capture-pane -p -t "$RIGHT_PANE" -S "-${LINES}" > "$OUT"
+fi
+
+echo "已保存审稿: ${OUT}"

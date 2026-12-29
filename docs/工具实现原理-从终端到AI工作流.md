@@ -359,6 +359,6 @@ A：`ai-doctor` 检查命令与 Git 状态；`scripts/check-scripts` 跑脚本�
 ## 延伸阅读
 
 - [Ghostty-tmux-学术AI练习计划.md](./Ghostty-tmux-学术AI练习计划.md)：按天练习
-- [从零上手-Ghostty-tmux-AI-Git-worktree.md](./从零上手-Ghostty-tmux-AI-Git-worktree.md)：完整新手教程
+- [从零上手-Ghostty-tmux-AI-Git-worktree.md](../os/linux-mint/docs/从零上手-Ghostty-tmux-AI-Git-worktree.md)：完整新手教程
 - [AI多任务并行工作流指南.md](./AI多任务并行工作流指南.md)：多 Agent + worktree 协作 SOP
 - [工具与AI效率指南.md](./工具与AI效率指南.md)：本机工具栈与 `local-tools` 用法

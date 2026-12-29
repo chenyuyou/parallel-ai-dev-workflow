@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# ai-review-save (macOS / cmux 原生升级版)
+# 将 cmux 审稿窗格输出（或 codex 非交互审稿结果）落盘到 .review/round-<轮次>.md，并自动在 cmux 预览
+set -euo pipefail
+
+export CMUX_QUIET=1
+
+canonical_path() {
+  python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
+}
+
+usage() {
+  cat <<'USAGE'
+用法: ai-review-save <任务名> <轮次> [选项]
+
+选项:
+  --lines <N>       抓屏模式回溯行数（默认 2000）
+  --codex           不抓屏，直接运行只读 codex review 输出纯净 Markdown
+  --base <分支>     配合 --codex 使用：对比指定基准分支（默认审未提交改动 --uncommitted）
+  --no-preview      落盘后不自动在 cmux 打开 Markdown 预览面板
+  -h, --help        显示帮助
+USAGE
+}
+
+if [[ $# -lt 1 ]]; then usage >&2; exit 2; fi
+if [[ "$1" == "-h" || "$1" == "--help" ]]; then usage; exit 0; fi
+if [[ $# -lt 2 ]]; then usage >&2; exit 2; fi
+
+TASK_NAME="$1"
+ROUND="$2"
+shift 2
+
+LINES=2000
+USE_CODEX=0
+BASE_BRANCH=""
+OPEN_PREVIEW=1
+
+while (($#)); do
+  case "$1" in
+    --lines)
+      if (($# < 2)); then echo "错误：--lines 需要数字参数。" >&2; exit 2; fi
+      LINES="$2"
+      shift
+      ;;
+    --codex)
+      USE_CODEX=1
+      ;;
+    --base)
+      if (($# < 2)); then echo "错误：--base 需要分支名。" >&2; exit 2; fi
+      BASE_BRANCH="$2"
+      shift
+      ;;
+    --no-preview)
+      OPEN_PREVIEW=0
+      ;;
+    -h|--help)
+      usage; exit 0
+      ;;
+    *)
+      echo "未知参数：$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+SESSION_NAME="ai-${TASK_NAME}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-task"
+STATE_FILE="${STATE_DIR}/${SESSION_NAME}.json"
+WT_ROOT="$(canonical_path "${AI_WT_ROOT:-${HOME}/worktrees}")"
+
+# 读取状态文件信息（若存在）
+STATE_TARGET_DIR=""
+STATE_WS_REF=""
+STATE_REVIEW_SURFACE=""
+if [[ -f "$STATE_FILE" ]]; then
+  eval "$(python3 - "$STATE_FILE" <<'PY'
+import json, shlex, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+for k, v in (
+    ("STATE_TARGET_DIR", d.get("target_dir", "")),
+    ("STATE_WS_REF", d.get("workspace_ref", "")),
+    ("STATE_REVIEW_SURFACE", d.get("review_surface", "")),
+):
+    print(f"{k}={shlex.quote(str(v))}")
+PY
+)"
+fi
+
+# 确定落盘目录
+TARGET_DIR=""
+if [[ -n "$STATE_TARGET_DIR" && -d "$STATE_TARGET_DIR" ]]; then
+  TARGET_DIR="$STATE_TARGET_DIR"
+elif git rev-parse --show-toplevel >/dev/null 2>&1; then
+  REPO_ROOT="$(git rev-parse --show-toplevel)"
+  MAIN_ROOT="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [[ -n "$MAIN_ROOT" ]] && REPO_ROOT="$MAIN_ROOT"
+  REPO_NAME="$(basename "$REPO_ROOT")"
+  CANDIDATE="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+  if [[ -d "$CANDIDATE" ]]; then
+    TARGET_DIR="$CANDIDATE"
+  else
+    TARGET_DIR="$REPO_ROOT"
+  fi
+else
+  echo "错误：找不到任务目录，请在任务仓库内运行或先通过 ai-task 启动任务。" >&2
+  exit 1
+fi
+
+mkdir -p "${TARGET_DIR}/.review"
+OUT="${TARGET_DIR}/.review/round-${ROUND}.md"
+
+# 定位 cmux 工作区与审稿 surface
+WS_REF=""
+REVIEW_SURFACE=""
+if command -v cmux >/dev/null 2>&1 && cmux identify --json >/dev/null 2>&1; then
+  eval "$(python3 - "$SESSION_NAME" "$STATE_WS_REF" "$STATE_REVIEW_SURFACE" <<'PY'
+import json, shlex, subprocess, sys
+
+name, saved_ws, saved_surf = sys.argv[1:4]
+r = subprocess.run(["cmux", "tree", "--all", "--json"], capture_output=True, text=True)
+if r.returncode != 0:
+    sys.exit(0)
+try:
+    data = json.loads(r.stdout)
+except Exception:
+    sys.exit(0)
+
+ws_obj = None
+for win in data.get("windows", []):
+    for w in win.get("workspaces", []):
+        if saved_ws and w.get("ref") == saved_ws:
+            ws_obj = w
+            break
+    if ws_obj:
+        break
+
+if not ws_obj:
+    for win in data.get("windows", []):
+        for w in win.get("workspaces", []):
+            if w.get("title") == name:
+                ws_obj = w
+                break
+        if ws_obj:
+            break
+
+ws_ref = ws_obj.get("ref", "") if ws_obj else ""
+surf_ref = ""
+if ws_obj:
+    all_surfs = []
+    for p in ws_obj.get("panes", []):
+        for s in p.get("surfaces", []):
+            all_surfs.append(s)
+    if saved_surf and any(s.get("ref") == saved_surf for s in all_surfs):
+        surf_ref = saved_surf
+    else:
+        for s in all_surfs:
+            if str(s.get("title", "")).startswith("review:"):
+                surf_ref = s.get("ref", "")
+                break
+        if not surf_ref and len(ws_obj.get("panes", [])) >= 2:
+            p2 = ws_obj["panes"][1]
+            surf_ref = p2.get("selected_surface_ref") or (p2.get("surface_refs") or [""])[0]
+
+print(f"WS_REF={shlex.quote(ws_ref)}")
+print(f"REVIEW_SURFACE={shlex.quote(surf_ref)}")
+PY
+)"
+fi
+
+if ((USE_CODEX)); then
+  command -v codex >/dev/null 2>&1 || { echo "缺少依赖：codex" >&2; exit 1; }
+  echo "正在运行只读 Codex 审稿并落盘到 ${OUT} ..."
+  if [[ -n "$BASE_BRANCH" ]]; then
+    (cd "$TARGET_DIR" && codex review --base "$BASE_BRANCH") > "$OUT"
+  else
+    (cd "$TARGET_DIR" && codex review --uncommitted) > "$OUT"
+  fi
+else
+  command -v cmux >/dev/null 2>&1 || { echo "缺少依赖：cmux" >&2; exit 1; }
+  if [[ -z "$WS_REF" || -z "$REVIEW_SURFACE" ]]; then
+    echo "错误：找不到 cmux 工作区 ${SESSION_NAME} 的审稿窗格（可改用 --codex 直接生成审稿）。" >&2
+    exit 1
+  fi
+  cmux read-screen --workspace "$WS_REF" --surface "$REVIEW_SURFACE" --scrollback --lines "$LINES" > "$OUT"
+fi
+
+echo "已保存审稿: ${OUT}"
+
+if [[ -n "$WS_REF" ]]; then
+  cmux set-status review "round-${ROUND}" --icon checkmark.circle --color "#34c759" --workspace "$WS_REF" >/dev/null 2>&1 || true
+  if ((OPEN_PREVIEW)); then
+    cmux markdown open "$OUT" --workspace "$WS_REF" --direction right --focus false >/dev/null 2>&1 || true
+  fi
+fi

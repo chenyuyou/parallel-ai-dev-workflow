@@ -12,5 +12,5 @@ unzip -qo "$tmp/en.zip" -d "$tmp/x"
 [ -f "$tmp/x/common/tar.md" ] || { echo "下载内容不完整，已放弃" >&2; exit 1; }
 mkdir -p "$tmp/new/pages"
 for d in "$tmp"/x/*/; do [ -d "$d" ] && mv "$d" "$tmp/new/pages/$(basename "$d")"; done
-rm -rf "$DEST"; mv "$tmp/new" "$DEST"
+mkdir -p "$BASE"; rm -rf "$DEST"; mv "$tmp/new" "$DEST"
 echo "tldr 页面已更新：$(find "$DEST/pages" -name '*.md' | wc -l) 个页面"

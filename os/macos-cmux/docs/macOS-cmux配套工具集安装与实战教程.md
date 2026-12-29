@@ -55,7 +55,7 @@ brew install --cask obsidian visual-studio-code
 
 ### 2.3 安装只读审稿包装脚本 `codex-review`（配合本仓库 SOP）
 
-本仓库 [scripts/codex-review](./scripts/codex-review) 提供了一个只读沙箱包装器，防止审稿人 `codex` 误改业务代码：
+本仓库 [scripts/codex-review](../../common/codex-review) 提供了一个只读沙箱包装器，防止审稿人 `codex` 误改业务代码：
 
 ```bash
 mkdir -p ~/.local/bin
@@ -234,7 +234,7 @@ grep -qxF '.DS_Store' "$IGNORE_FILE" || echo '.DS_Store' >> "$IGNORE_FILE"
    ```
    确保权限正确：`chmod 600 ~/.ssh/config`。
 
-2. **Linux 服务器端 `~/.tmux.conf`**（可直接复制本仓库 [scripts/tmux.conf](./scripts/tmux.conf)）：
+2. **Linux 服务器端 `~/.tmux.conf`**（可直接复制本仓库 [scripts/tmux.conf](../../common/tmux-server.conf)）：
    确认包含下面两行，这样远端 `tmux` 既能把通知透传给 Mac `cmux`，也能同步剪贴板：
    ```tmux
    set -g set-clipboard on

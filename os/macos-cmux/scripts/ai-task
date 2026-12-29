@@ -1,0 +1,438 @@
+#!/usr/bin/env bash
+# ai-task (macOS / cmux 原生升级版)
+# 创建隔离 Git worktree（可选）并在 cmux 中一键拉起双栏 AI 开发工作区
+# 支持分别指定做事 AI 与审查 AI，按 agy / claude / codex 自动拼装对应模型、推理强度与只读审查参数
+set -euo pipefail
+
+export CMUX_QUIET=1
+
+canonical_path() {
+  python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
+}
+
+usage() {
+  cat <<'USAGE'
+用法: ai-task <任务名> [选项]
+
+选项:
+  --worktree [基准分支]        创建隔离 worktree 和 task/<任务名> 分支（默认基准 HEAD）
+  --link-env                   worktree 模式下将主仓 .env 软链接到 worktree（默认不共享）
+  --agent <工具[:模型[@强度]]>  左侧做事 AI（默认 agy；支持 agy / claude / codex 或自定义命令）
+  --agent-model <模型>         覆盖左侧做事模型
+  --agent-effort <强度>        覆盖左侧推理强度（如 low / medium / high / xhigh / max）
+  --reviewer <工具[:模型[@强度]]> 右侧只读审查 AI（默认 codex；自动按工具加只读/plan 参数）
+  --review-model <模型>        覆盖右侧审查模型
+  --review-effort <强度>       覆盖右侧推理强度
+  --no-focus                   后台创建工作区，不切换当前焦点
+  --dry-run                    仅打印解析后的路径与左右窗格实际命令，不创建工作区/worktree
+  -h, --help                   显示帮助
+
+各工具自动翻译规则:
+  agy    做事: agy [--model M] [--effort E]
+         审查: agy --mode plan [--model M] [--effort E]
+  claude 做事: claude [--model M] [--effort E]
+         审查: claude --permission-mode plan [--model M] [--effort E]
+  codex  做事: codex [-m M] [-c model_reasoning_effort="E"]
+         审查: codex -s read-only [-m M] [-c model_reasoning_effort="E"]
+
+示例:
+  ai-task feat-x --worktree
+  ai-task feat-x --worktree --agent claude:sonnet@high --reviewer codex:gpt-6.3-astra@medium
+  ai-task feat-x --worktree --agent codex:gpt-6.2-sol --reviewer agy:gemini-4-neon-high
+  ai-task feat-x --agent claude --agent-model opus --reviewer agy --review-model gemini-4-neon-high
+
+环境变量（默认值）:
+  AI_WT_ROOT        worktree 根目录（默认 ~/worktrees）
+  AI_AGENT          默认做事工具（默认 agy；兼容 AGY_CMD）
+  AI_AGENT_MODEL    默认做事模型
+  AI_AGENT_EFFORT   默认做事推理强度
+  AI_REVIEWER       默认审查工具（默认 codex；兼容 CODE_REVIEW_CMD）
+  AI_REVIEW_MODEL   默认审查模型
+  AI_REVIEW_EFFORT  默认审查推理强度
+USAGE
+}
+
+if [[ $# -lt 1 ]]; then usage >&2; exit 2; fi
+if [[ "$1" == "-h" || "$1" == "--help" ]]; then usage; exit 0; fi
+
+TASK_NAME="$1"; shift
+if [[ ! "$TASK_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$ ]]; then
+  echo "错误：任务名仅可包含英文字母、数字、下划线和短横线（最多 64 字符）。" >&2
+  exit 2
+fi
+
+USE_WT=0
+LINK_ENV=0
+DRY_RUN=0
+BASE_REF="HEAD"
+FOCUS_WS="true"
+
+AGENT_SPEC="${AI_AGENT:-${AGY_CMD:-agy}}"
+AGENT_MODEL="${AI_AGENT_MODEL:-}"
+AGENT_EFFORT="${AI_AGENT_EFFORT:-}"
+
+REVIEWER_SPEC="${AI_REVIEWER:-${CODE_REVIEW_CMD:-codex}}"
+REVIEW_MODEL="${AI_REVIEW_MODEL:-}"
+REVIEW_EFFORT="${AI_REVIEW_EFFORT:-}"
+
+while (($#)); do
+  case "$1" in
+    --worktree)
+      USE_WT=1
+      if (($# > 1)) && [[ "$2" != --* ]]; then
+        BASE_REF="$2"
+        shift
+      fi
+      ;;
+    --link-env)
+      LINK_ENV=1
+      ;;
+    --agent)
+      if (($# < 2)); then echo "错误：--agent 需要参数。" >&2; exit 2; fi
+      AGENT_SPEC="$2"
+      shift
+      ;;
+    --agent-model)
+      if (($# < 2)); then echo "错误：--agent-model 需要参数。" >&2; exit 2; fi
+      AGENT_MODEL="$2"
+      shift
+      ;;
+    --agent-effort)
+      if (($# < 2)); then echo "错误：--agent-effort 需要参数。" >&2; exit 2; fi
+      AGENT_EFFORT="$2"
+      shift
+      ;;
+    --reviewer)
+      if (($# < 2)); then echo "错误：--reviewer 需要参数。" >&2; exit 2; fi
+      REVIEWER_SPEC="$2"
+      shift
+      ;;
+    --review-model)
+      if (($# < 2)); then echo "错误：--review-model 需要参数。" >&2; exit 2; fi
+      REVIEW_MODEL="$2"
+      shift
+      ;;
+    --review-effort)
+      if (($# < 2)); then echo "错误：--review-effort 需要参数。" >&2; exit 2; fi
+      REVIEW_EFFORT="$2"
+      shift
+      ;;
+    --no-focus)
+      FOCUS_WS="false"
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      ;;
+    -h|--help)
+      usage; exit 0
+      ;;
+    *)
+      echo "未知参数：$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+command -v python3 >/dev/null 2>&1 || { echo "缺少依赖：python3" >&2; exit 1; }
+
+# 解析 工具[:模型[@强度]] 并按工具类型拼装真实命令行（含只读审查参数）
+eval "$(python3 - "$AGENT_SPEC" "$AGENT_MODEL" "$AGENT_EFFORT" "$REVIEWER_SPEC" "$REVIEW_MODEL" "$REVIEW_EFFORT" <<'PY'
+import shlex, sys
+
+def parse_spec(spec, model_override, effort_override):
+    spec = spec.strip()
+    # 含空格视为完整自定义命令（不按冒号拆分）
+    if " " in spec:
+        return spec, model_override.strip(), effort_override.strip(), True
+    tool, model, effort = spec, "", ""
+    if ":" in spec:
+        tool, rest = spec.split(":", 1)
+        if "@" in rest:
+            model, effort = rest.split("@", 1)
+        else:
+            model = rest
+    elif "@" in spec:
+        tool, effort = spec.split("@", 1)
+    if model_override.strip():
+        model = model_override.strip()
+    if effort_override.strip():
+        effort = effort_override.strip()
+    return tool.strip(), model.strip(), effort.strip(), False
+
+def build_cmd(role, spec, model_override, effort_override):
+    tool, model, effort, is_raw = parse_spec(spec, model_override, effort_override)
+    if not tool:
+        raise SystemExit(f"错误：{role} 工具名不能为空。")
+    if is_raw:
+        cmd = tool
+        if model:
+            cmd += f" --model {shlex.quote(model)}"
+        if effort:
+            cmd += f" --effort {shlex.quote(effort)}"
+        label = tool.split()[0]
+        return cmd, label, model, effort
+
+    base = tool.rsplit("/", 1)[-1]
+    parts = []
+    if base == "agy":
+        parts.append(tool)
+        if role == "review":
+            parts.extend(["--mode", "plan"])
+        if model:
+            parts.extend(["--model", model])
+        if effort:
+            parts.extend(["--effort", effort])
+    elif base == "claude":
+        parts.append(tool)
+        if role == "review":
+            parts.extend(["--permission-mode", "plan"])
+        if model:
+            parts.extend(["--model", model])
+        if effort:
+            parts.extend(["--effort", effort])
+    elif base in ("codex", "codex-review"):
+        if base == "codex-review":
+            parts.append(tool)
+        else:
+            parts.append(tool)
+            if role == "review":
+                parts.extend(["-s", "read-only"])
+        if model:
+            parts.extend(["-m", model])
+        if effort:
+            parts.extend(["-c", f'model_reasoning_effort="{effort}"'])
+    else:
+        parts.append(tool)
+        if model:
+            parts.extend(["--model", model])
+        if effort:
+            parts.extend(["--effort", effort])
+
+    cmd = " ".join(shlex.quote(p) for p in parts)
+    short_tool = "codex" if base == "codex-review" else base
+    if model and effort:
+        label = f"{short_tool}:{model}@{effort}"
+    elif model:
+        label = f"{short_tool}:{model}"
+    elif effort:
+        label = f"{short_tool}@{effort}"
+    else:
+        label = short_tool
+    return cmd, label, model, effort
+
+agent_cmd, agent_label, a_model, a_effort = build_cmd("impl", sys.argv[1], sys.argv[2], sys.argv[3])
+rev_cmd, rev_label, r_model, r_effort = build_cmd("review", sys.argv[4], sys.argv[5], sys.argv[6])
+
+for k, v in (
+    ("AGENT_CMD", agent_cmd),
+    ("AGENT_LABEL", agent_label),
+    ("AGENT_MODEL_RESOLVED", a_model),
+    ("AGENT_EFFORT_RESOLVED", a_effort),
+    ("REVIEWER_CMD", rev_cmd),
+    ("REVIEW_LABEL", rev_label),
+    ("REVIEW_MODEL_RESOLVED", r_model),
+    ("REVIEW_EFFORT_RESOLVED", r_effort),
+):
+    print(f"{k}={shlex.quote(v)}")
+PY
+)"
+
+SESSION_NAME="ai-${TASK_NAME}"
+TARGET_DIR="$(canonical_path "$(pwd)")"
+REPO_ROOT=""
+BRANCH_NAME=""
+
+if ((USE_WT)); then
+  command -v git >/dev/null 2>&1 || { echo "缺少依赖：git" >&2; exit 1; }
+  REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    echo "错误：当前目录不在 Git 仓库内。" >&2
+    exit 1
+  }
+  MAIN_ROOT="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [[ -n "$MAIN_ROOT" ]] && REPO_ROOT="$MAIN_ROOT"
+
+  REPO_NAME="$(basename "$REPO_ROOT")"
+  WT_ROOT="$(canonical_path "${AI_WT_ROOT:-${HOME}/worktrees}")"
+  TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+  BRANCH_NAME="task/${TASK_NAME}"
+
+  git check-ref-format --branch "$BRANCH_NAME" >/dev/null 2>&1 || {
+    echo "错误：分支名无效：$BRANCH_NAME" >&2
+    exit 2
+  }
+elif ((LINK_ENV)); then
+  echo "错误：--link-env 只能与 --worktree 一起使用。" >&2
+  exit 2
+fi
+
+if ((DRY_RUN)); then
+  echo "[DRY-RUN] 会话名: ${SESSION_NAME}"
+  echo "  目标目录: ${TARGET_DIR}"
+  [[ -n "$BRANCH_NAME" ]] && echo "  目标分支: ${BRANCH_NAME} (基准: ${BASE_REF})"
+  echo "  左窗格 (做事): ${AGENT_CMD}"
+  echo "  右窗格 (审查): ${REVIEWER_CMD}"
+  echo "  标签标题: impl:${AGENT_LABEL} | review:${REVIEW_LABEL} | shell"
+  exit 0
+fi
+
+command -v cmux >/dev/null 2>&1 || { echo "缺少依赖：cmux（请先安装并启动 cmux）" >&2; exit 1; }
+if ! cmux identify --json >/dev/null 2>&1; then
+  echo "错误：无法连接 cmux 服务，请确认 cmux 应用正在运行。" >&2
+  exit 1
+fi
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-task"
+STATE_FILE="${STATE_DIR}/${SESSION_NAME}.json"
+mkdir -p "$STATE_DIR"
+
+EXISTING_WS="$(python3 - "$SESSION_NAME" "$STATE_FILE" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+
+name, state_path = sys.argv[1], Path(sys.argv[2])
+r = subprocess.run(["cmux", "workspace", "list", "--json"], capture_output=True, text=True)
+if r.returncode != 0:
+    sys.exit(0)
+try:
+    workspaces = json.loads(r.stdout).get("workspaces", [])
+except Exception:
+    sys.exit(0)
+
+saved_ref = None
+if state_path.is_file():
+    try:
+        saved_ref = json.loads(state_path.read_text(encoding="utf-8")).get("workspace_ref")
+    except Exception:
+        pass
+
+for w in workspaces:
+    if saved_ref and w.get("ref") == saved_ref:
+        print(w["ref"])
+        sys.exit(0)
+for w in workspaces:
+    if w.get("title") == name or w.get("custom_title") == name:
+        print(w["ref"])
+        sys.exit(0)
+PY
+)"
+
+if [[ -n "$EXISTING_WS" ]]; then
+  echo "cmux 工作区 ${SESSION_NAME} (${EXISTING_WS}) 已存在，直接切换..."
+  if [[ "$FOCUS_WS" == "true" ]]; then
+    cmux workspace select "$EXISTING_WS" >/dev/null
+  fi
+  exit 0
+fi
+
+if ((USE_WT)); then
+  if [[ -e "$TARGET_DIR" ]]; then
+    if ! git -C "$REPO_ROOT" worktree list --porcelain | grep -Fqx "worktree $TARGET_DIR"; then
+      echo "错误：目标路径已存在但不是此仓库登记的 worktree：$TARGET_DIR" >&2
+      exit 1
+    fi
+    ACTUAL_BRANCH="$(git -C "$TARGET_DIR" branch --show-current)"
+    if [[ "$ACTUAL_BRANCH" != "$BRANCH_NAME" ]]; then
+      echo "错误：目标 worktree 分支为 '${ACTUAL_BRANCH}'，预期 '${BRANCH_NAME}'。" >&2
+      exit 1
+    fi
+  else
+    if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
+      echo "错误：分支 ${BRANCH_NAME} 已存在，但目标 worktree 不存在；请先检查 git worktree list。" >&2
+      exit 1
+    fi
+    mkdir -p "$WT_ROOT"
+    WT_ROOT="$(canonical_path "$WT_ROOT")"
+    TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+    git -C "$REPO_ROOT" worktree add -b "$BRANCH_NAME" "$TARGET_DIR" "$BASE_REF"
+  fi
+
+  if ((LINK_ENV)); then
+    if [[ ! -f "${REPO_ROOT}/.env" ]]; then
+      echo "提示：主仓库没有 .env，跳过链接。" >&2
+    elif [[ -e "${TARGET_DIR}/.env" || -L "${TARGET_DIR}/.env" ]]; then
+      echo "错误：${TARGET_DIR}/.env 已存在，未覆盖。" >&2
+      exit 1
+    else
+      ln -s "${REPO_ROOT}/.env" "${TARGET_DIR}/.env"
+    fi
+  fi
+fi
+
+shell_quote() {
+  python3 -c 'import shlex, sys; print(shlex.quote(sys.argv[1]))' "$1"
+}
+Q_DIR="$(shell_quote "$TARGET_DIR")"
+USER_SHELL="${SHELL:-/bin/zsh}"
+Q_SHELL="$(shell_quote "$USER_SHELL")"
+
+IMPL_LAUNCH="cd ${Q_DIR} && ${AGENT_CMD}; exec ${Q_SHELL} -l"
+REVIEW_LAUNCH="cd ${Q_DIR} && ${REVIEWER_CMD}; exec ${Q_SHELL} -l"
+
+WS_JSON="$(cmux workspace create --name "$SESSION_NAME" --cwd "$TARGET_DIR" --command "$IMPL_LAUNCH" --focus "$FOCUS_WS" --json)"
+WS_REF="$(printf '%s' "$WS_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("workspace_ref",""))')"
+IMPL_SURFACE="$(printf '%s' "$WS_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("surface_ref",""))')"
+WINDOW_REF="$(printf '%s' "$WS_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("window_ref",""))')"
+
+if [[ -z "$WS_REF" ]]; then
+  echo "错误：创建 cmux 工作区失败：$WS_JSON" >&2
+  exit 1
+fi
+
+REVIEW_JSON="$(cmux new-pane --direction right --workspace "$WS_REF" --command "$REVIEW_LAUNCH" --focus false --json)"
+REVIEW_PANE="$(printf '%s' "$REVIEW_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("pane_ref",""))')"
+REVIEW_SURFACE="$(printf '%s' "$REVIEW_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("surface_ref",""))')"
+
+SHELL_JSON="$(cmux new-surface --type terminal --pane "$REVIEW_PANE" --workspace "$WS_REF" --working-directory "$TARGET_DIR" --focus false --json)"
+SHELL_SURFACE="$(printf '%s' "$SHELL_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("surface_ref",""))')"
+
+cmux tab-action --action rename --workspace "$WS_REF" --surface "$IMPL_SURFACE" --title "impl:${AGENT_LABEL}" >/dev/null 2>&1 || true
+cmux tab-action --action rename --workspace "$WS_REF" --surface "$REVIEW_SURFACE" --title "review:${REVIEW_LABEL}" >/dev/null 2>&1 || true
+cmux tab-action --action rename --workspace "$WS_REF" --surface "$SHELL_SURFACE" --title "shell" >/dev/null 2>&1 || true
+
+cmux tab-action --action focus --workspace "$WS_REF" --surface "$REVIEW_SURFACE" >/dev/null 2>&1 || true
+if [[ "$FOCUS_WS" == "true" ]]; then
+  cmux workspace select "$WS_REF" >/dev/null 2>&1 || true
+fi
+
+if ((USE_WT)); then
+  cmux set-status task "wt: ${BRANCH_NAME}" --icon hammer --color "#4C8DFF" --workspace "$WS_REF" >/dev/null 2>&1 || true
+else
+  cmux set-status task "dir: $(basename "$TARGET_DIR")" --icon hammer --color "#4C8DFF" --workspace "$WS_REF" >/dev/null 2>&1 || true
+fi
+
+python3 - "$STATE_FILE" "$TASK_NAME" "$SESSION_NAME" "$WS_REF" "$WINDOW_REF" "$IMPL_SURFACE" "$REVIEW_PANE" "$REVIEW_SURFACE" "$SHELL_SURFACE" "$TARGET_DIR" "$REPO_ROOT" "$BRANCH_NAME" "$AGENT_CMD" "$REVIEWER_CMD" <<'PY'
+import json, sys, time
+from pathlib import Path
+
+(
+    state_file, task_name, session_name, ws_ref, window_ref,
+    impl_surface, review_pane, review_surface, shell_surface,
+    target_dir, repo_root, branch_name, agent_cmd, reviewer_cmd,
+) = sys.argv[1:]
+
+payload = {
+    "task_name": task_name,
+    "session_name": session_name,
+    "workspace_ref": ws_ref,
+    "window_ref": window_ref,
+    "impl_surface": impl_surface,
+    "review_pane": review_pane,
+    "review_surface": review_surface,
+    "shell_surface": shell_surface,
+    "target_dir": target_dir,
+    "repo_root": repo_root,
+    "branch": branch_name,
+    "agent_cmd": agent_cmd,
+    "reviewer_cmd": reviewer_cmd,
+    "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+}
+Path(state_file).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+PY
+
+echo "已创建 cmux 任务工作区: ${SESSION_NAME} (${WS_REF})"
+echo "  目录:   ${TARGET_DIR}"
+[[ -n "$BRANCH_NAME" ]] && echo "  分支:   ${BRANCH_NAME}"
+echo "  左窗格: ${AGENT_CMD} (${IMPL_SURFACE})"
+echo "  右窗格: ${REVIEWER_CMD} (${REVIEW_SURFACE}) + shell 标签 (${SHELL_SURFACE})"

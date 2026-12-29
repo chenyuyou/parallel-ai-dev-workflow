@@ -2,7 +2,7 @@
 
 > 适用环境：**Linux Mint 22.x（Ubuntu 24.04 底座，X11 Cinnamon，Bash）+ Ghostty + tmux + 本仓库 `scripts/`**。
 > 安装策略：**方案 A（`apt` 底座 + 官方最新版二进制/源）**——干净、不引入额外包管理器，同时避开 Ubuntu 24.04 官方源里工具过旧的坑。
-> 与 [macOS-cmux配套工具集安装与实战教程.md](./macOS-cmux配套工具集安装与实战教程.md) 配套对应，两台机器的配置和习惯几乎完全一致。
+> 与 [macOS-cmux配套工具集安装与实战教程.md](../../macos-cmux/docs/macOS-cmux配套工具集安装与实战教程.md) 配套对应，两台机器的配置和习惯几乎完全一致。
 
 ---
 
@@ -188,7 +188,7 @@ source ~/.bashrc
 
 ### 3.3 `tmux` 剪贴板补强（已内置于本仓库 `scripts/tmux.conf`）
 
-本仓库的 [scripts/tmux.conf](./scripts/tmux.conf) 已针对 Linux Mint X11 做好开箱即用的剪贴板配置，核心就靠这 4 行：
+本仓库的 [scripts/tmux.conf](../../common/tmux-server.conf) 已针对 Linux Mint X11 做好开箱即用的剪贴板配置，核心就靠这 4 行：
 
 ```tmux
 setw -g mode-keys vi

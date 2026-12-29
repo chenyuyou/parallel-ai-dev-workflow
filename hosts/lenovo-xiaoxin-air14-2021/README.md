@@ -3,7 +3,7 @@
 > 硬件：AMD Ryzen 5 5600U / Cezanne iGPU / 13 GiB / NVMe / Intel AX200 Wi-Fi / IdeaPad 电池 BAT1
 > 系统：Linux Mint 22.3，内核 7.0.0-56-generic，Cinnamon (X11)，Ghostty + zsh
 > 记录时间：2026-12-27 晚 ～ 2026-12-28 中午
-> 说明：这是 **Air-14 的本机原始修复记录**（来自 `~/Documents/本机配置修复记录.md`）。两台机器（T460 / Air-14）的「共同配置 vs 各机器专属」总览见 [多机配置与修复记录.md](./多机配置与修复记录.md)；操作教程见 [双AI协作-写与审-上手指南.md](./双AI协作-写与审-上手指南.md)。
+> 说明：这是 **Air-14 的本机原始修复记录**（来自 `~/Documents/本机配置修复记录.md`）。两台机器（T460 / Air-14）的「共同配置 vs 各机器专属」总览见 [多机配置与修复记录.md](../README.md)；操作教程见 [双AI协作-写与审-上手指南.md](../../docs/双AI协作-写与审-上手指南.md)。
 
 ---
 

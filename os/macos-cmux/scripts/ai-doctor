@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# ai-doctor (macOS / cmux 原生升级版)
+# 诊断本机 AI 并行开发工作流依赖、cmux 状态与当前 Git 仓库 worktree
+set -uo pipefail
+
+export CMUX_QUIET=1
+
+ok=0; warn=0; fail=0
+check() {
+  local name="$1" required="$2" detail="$3"
+  if command -v "$name" >/dev/null 2>&1; then
+    printf '✓ %-13s %s\n' "$name" "$(command -v "$name")"
+    ok=$((ok + 1))
+  elif [[ "$required" == yes ]]; then
+    printf '✗ %-13s 缺少；%s\n' "$name" "$detail"
+    fail=$((fail + 1))
+  else
+    printf '! %-13s 未安装；%s\n' "$name" "$detail"
+    warn=$((warn + 1))
+  fi
+}
+
+MODE="${1:-all}"
+case "$MODE" in
+  all)
+    check git yes '安装 Git（xcode-select --install）'
+    check cmux yes '安装并启动 cmux'
+    check python3 yes '系统 Python 3（JSON 解析）'
+    check agy no '默认实施 Agent（ai-task 默认）'
+    check claude no '可选实施 Agent（--agent claude）'
+    check codex no '只读审稿 / Codex CLI'
+    check codex-review no '只读审稿包装器（~/.local/bin/codex-review）'
+    check gh no 'GitHub CLI（PR 与 git 凭据）'
+    check uv no 'Python 包与环境管理'
+    ;;
+  task)
+    check cmux yes '安装并启动 cmux'
+    check python3 yes '系统 Python 3'
+    ;;
+  worktree)
+    check git yes '安装 Git'
+    ;;
+  *)
+    echo '用法: ai-doctor [all|task|worktree]' >&2
+    exit 2
+    ;;
+esac
+
+if command -v cmux >/dev/null 2>&1; then
+  if cmux identify --json >/dev/null 2>&1; then
+    printf '✓ %-13s 运行中\n' 'cmux daemon'
+    ok=$((ok + 1))
+    ACTIVE_AI_WS="$(python3 - <<'PY'
+import json, subprocess
+r = subprocess.run(["cmux", "workspace", "list", "--json"], capture_output=True, text=True)
+if r.returncode == 0:
+    for w in json.loads(r.stdout).get("workspaces", []):
+        t = w.get("title") or ""
+        if t.startswith("ai-"):
+            print(f"  - {t} ({w.get('ref')}) @ {w.get('current_directory')}")
+PY
+)"
+    if [[ -n "$ACTIVE_AI_WS" ]]; then
+      printf '\n当前活跃的 cmux AI 任务工作区：\n%s\n' "$ACTIVE_AI_WS"
+    fi
+  else
+    printf '✗ %-13s 未运行；请先启动 cmux 应用\n' 'cmux daemon'
+    fail=$((fail + 1))
+  fi
+fi
+
+if command -v git >/dev/null 2>&1 && git rev-parse --show-toplevel >/dev/null 2>&1; then
+  root="$(git rev-parse --show-toplevel)"
+  printf '\nGit 仓库：%s\n' "$root"
+  if [[ -n "$(git -C "$root" status --porcelain)" ]]; then
+    echo '工作区状态：有未提交或未跟踪文件（创建 worktree 前请确认基准内容）。'
+  else
+    echo '工作区状态：干净。'
+  fi
+  echo 'Worktree：'
+  git -C "$root" worktree list
+elif command -v git >/dev/null 2>&1; then
+  echo '当前目录不在 Git 仓库中；ai-task 普通模式仍可使用，--worktree 不能使用。'
+fi
+
+printf '\n检查结果：%d 项可用，%d 项提示，%d 项缺失。\n' "$ok" "$warn" "$fail"
+((fail == 0))

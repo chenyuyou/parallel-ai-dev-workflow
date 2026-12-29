@@ -1,13 +1,28 @@
 # 本地优化说明（相对上游 main）
 
+## 2026-12-29
+
+### 仓库按「通用 / 系统 / 硬件」三层重组
+- 新增 `docs/`（通用方法论、速查表与互动演示）、`os/`（按操作系统与终端栈拆分：`common/`、`macos-cmux/`、`linux-mint/`）、`hosts/`（按具体硬件机台归档：`macbook-air/`、`lenovo-xiaoxin-air14-2021/`、`thinkpad-t460/`、`openwrt-router/`）。
+- 全部原有文档与脚本使用 `git mv` 迁移以完整保留 Git 历史；回收 Mac 本地未提交的《从零上手-macOS-cmux-AI-Git-worktree.md》至 `os/macos-cmux/docs/`。
+- 明确区分两份 `tmux.conf`：`os/common/tmux-server.conf`（极简服务器/SSH 版）与 `os/linux-mint/mint-tools/tmux.conf`（Linux Mint 桌面全功能版）。
+- 更新 `os/common/check-scripts` 覆盖整个 `os/` 目录，并批量修正全仓库 Markdown 相对链接。
+
+### 双端 `ai-task` 套件升级（各自独立定制、统一命令接口）
+- **macOS (`os/macos-cmux/scripts/`)**：全新 `cmux` 原生版 `ai-task`、`ai-task-done`、`ai-review-save`、`ai-doctor`（不依赖 `tmux`），支持 cmux 工作区/双栏/命名标签/侧边栏状态/`read-screen` 抓屏与 `cmux markdown open` 预览，状态文件存于 `~/.local/state/ai-task/` 不污染仓库。
+- **Linux Mint (`os/linux-mint/scripts/`)**：升级 `tmux` 版 `ai-task` 与 `ai-review-save`，通过 `@review_pane` 精确捕获审稿窗格、修复 `tmux 3.4` 无 TTY 下的 `-l 42%` 分屏尺寸问题，并同步修复 `mint-tools/tldr-update` 首次运行缺缓存目录 Bug。
+- **按工具自动翻译参数**：双端 `ai-task` 均支持 `--agent <工具[:模型[@强度]]>`、`--reviewer <工具[:模型[@强度]]>` 及 `--dry-run`，自动针对 `agy`（`--mode plan`）、`claude`（`--permission-mode plan`）、`codex`（`-s read-only` / `-m` / `-c model_reasoning_effort=...`）拼装原生参数。
+
+---
+
 ## 2026-12-28：多机配置与修复记录（Air-14 新机）
-- 新增 [ai-命令分场景使用指南.md](./ai-命令分场景使用指南.md)：按「已有 Git 项目正式任务 / 临时小改 / 通用多 AI 工作台 / 全新项目 / 回到已有任务 / 审稿保存 / 收尾清理 / 检查提醒」分场景说明 `ai-task`、`ai-tmux`、`ai-review-save`、`ai-task-done`、`ai-alert`、`ai-doctor` 的用法与内部逻辑（worktree、tmux 会话、`.review`、安全清理），README 入口表增加链接。
-- 新增 [多机配置与修复记录.md](./多机配置与修复记录.md)：明确仓库管理的两台 Linux Mint 机器（T460 旧机、Air-14 = 小新 Air 14+ ACN 2021），分「共同配置」与「各机器专属」记录。
+- 新增 [ai-命令分场景使用指南.md](./docs/ai-命令分场景使用指南.md)：按「已有 Git 项目正式任务 / 临时小改 / 通用多 AI 工作台 / 全新项目 / 回到已有任务 / 审稿保存 / 收尾清理 / 检查提醒」分场景说明 `ai-task`、`ai-tmux`、`ai-review-save`、`ai-task-done`、`ai-alert`、`ai-doctor` 的用法与内部逻辑（worktree、tmux 会话、`.review`、安全清理），README 入口表增加链接。
+- 新增 [多机配置与修复记录.md](./hosts/README.md)：明确仓库管理的两台 Linux Mint 机器（T460 旧机、Air-14 = 小新 Air 14+ ACN 2021），分「共同配置」与「各机器专属」记录。
   - 共同：Git 身份与 `.review/` 忽略、双 AI 协作脚本、zsh-autocomplete 段错误修复、Ghostty 快捷键（Ctrl+Enter / 分屏改绑 `Super+Ctrl+方向键`）与滚动倍率、libinput 触摸板滚动持久化（必须写 `Driver "libinput"`）。
   - Air-14 专属：合盖不休眠（EC 查询 0x21 UCSI 事件立即唤醒 s2idle → `acpi.ec_no_wakeup=1`）、Wi-Fi AX200 偶发不枚举（`pcie_aspm=off`）、电池 `Long_Life` 与 `battery-mode`、主机名改为 `Air-14`、触摸板 Xorg 配置笔误导致 lightdm 无法启动的修复。
   - T460：原有配置沿用原文档基线；补充「需要同步到 T460 的修复」——同样存在 Cinnamon 工作区快捷键与 Ghostty 分屏冲突、Ctrl+Enter 全屏与 Claude Code 冲突，给出了应加入 `~/.config/ghostty/config` 的具体配置。
-- 新增 [双AI协作-写与审-上手指南.md](./双AI协作-写与审-上手指南.md)：`agy` 写 + `codex-review` 审的逐步操作、原理、tmux/zellij/Ghostty 分屏方案与故障速查；README 入口表增加对应链接。
-- 同步 [本机配置修复记录.md](./本机配置修复记录.md)：Air-14 本机原始修复记录（含未分层的排查过程与时间线），与「多机配置与修复记录」互为详略。
+- 新增 [双AI协作-写与审-上手指南.md](./docs/双AI协作-写与审-上手指南.md)：`agy` 写 + `codex-review` 审的逐步操作、原理、tmux/zellij/Ghostty 分屏方案与故障速查；README 入口表增加对应链接。
+- 同步 [本机配置修复记录.md](./hosts/lenovo-xiaoxin-air14-2021/README.md)：Air-14 本机原始修复记录（含未分层的排查过程与时间线），与「多机配置与修复记录」互为详略。
 - 新增 USB-A 口无法从 U 盘启动（USB-C 可）的排查记录：定性为 BIOS/UEFI 固件阶段问题（两个 xHCI 控制器 04:00.3 / 04:00.4、USB-C 经 EC/PD），列出 Fast Boot / USB Boot / F12 启动菜单 / 冷启动 / BIOS 更新等待验证步骤；尚未改动任何配置。补充主板电源芯片维修史的可能影响与验证方法。
 - 新增 Air-14 硬件体检结论（2026-12-28，只读）：无新的影响使用的软硬件不匹配；记录各项良性固件/内核提示、已确认正常的硬件（温度、音频、无线、背光、电池健康度 84.2% 等）与残留项（UCSI 未绑定驱动、AX200 偶发枚举）。
 

@@ -6,6 +6,19 @@
 
 ---
 
+## 硬件与机台目录导航
+
+本目录按**具体硬件/机台**独立归档驱动、内核参数、排错与网络角色配置，避免把某一台机器的硬件专属改动误套到另一台：
+
+| 机台 | 系统 / 终端栈 | 专属档案 |
+|---|---|---|
+| **MacBook Air** | macOS + `cmux` + Ghostty 配置 | [hosts/macbook-air/README.md](./macbook-air/README.md) |
+| **Air-14（Lenovo 小新 Air 14+ ACN 2021）** | Linux Mint 22.3 + Ghostty + `tmux` | [hosts/lenovo-xiaoxin-air14-2021/README.md](./lenovo-xiaoxin-air14-2021/README.md) |
+| **ThinkPad T460（旧机）** | Linux Mint 22.x + `tmux` | [hosts/thinkpad-t460/README.md](./thinkpad-t460/README.md) |
+| **OpenWrt / iStoreOS 软路由** | OpenWrt 24.10 + OpenClash (`fake-ip-tun`) | [hosts/openwrt-router/README.md](./openwrt-router/README.md) |
+
+---
+
 ## 0. 机器清单
 
 | 主机名 | 机型 / 硬件 | 系统 | 备注 |
@@ -34,7 +47,7 @@ grep -qxF '.review/' "$EXCL" 2>/dev/null || echo '.review/' >> "$EXCL"
 
 ### 1.2 双 AI 协作（agy 写 + codex-review 审）
 
-- 流程与原理见 [双AI协作-写与审-上手指南](./双AI协作-写与审-上手指南.md)（本机也有一份 `~/Documents/双AI协作-写与审-上手指南.md`）。
+- 流程与原理见 [双AI协作-写与审-上手指南](../docs/双AI协作-写与审-上手指南.md)（本机也有一份 `~/Documents/双AI协作-写与审-上手指南.md`）。
 - 相关脚本：`scripts/ai-task`、`scripts/ai-task-done`、`scripts/ai-review-save`、`scripts/codex-review`。
 - Zellij 布局：`scripts/zai.kdl`、`scripts/ai-pair.kdl` 安装到 `~/.config/zellij/layouts/`，配合 zsh 函数 `zai` / `zaip`。
 
@@ -190,7 +203,7 @@ grep -qxF '.review/' "$EXCL" 2>/dev/null || echo '.review/' >> "$EXCL"
 
 ### 3.1 原有配置
 
-原有用户级工具栈配置沿用 [工具与AI效率指南.md](./工具与AI效率指南.md)、[快速上手-AI效率工作流.md](./快速上手-AI效率工作流.md)（T460 基线）。
+原有用户级工具栈配置沿用 [工具与AI效率指南.md](../docs/工具与AI效率指南.md)、[快速上手-AI效率工作流.md](../docs/快速上手-AI效率工作流.md)（T460 基线）。
 
 ### 3.2 需要同步到 T460 的修复（与 Air-14 相同的 Cinnamon/Mint 冲突）
 

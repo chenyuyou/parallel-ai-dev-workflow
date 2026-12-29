@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# ai-task-done (macOS / cmux 原生升级版)
+# 安全清理任务 worktree、已合并分支与对应 cmux 工作区（默认预览，加 --yes 执行）
+set -euo pipefail
+
+export CMUX_QUIET=1
+
+canonical_path() {
+  python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
+}
+
+usage() {
+  cat <<'USAGE'
+用法: ai-task-done <任务名> [--keep-branch] [--yes]
+
+选项:
+  --keep-branch  保留 task/<任务名> 分支，仅关闭工作区和移除 worktree
+  --yes          确认执行清理（不加此参数时仅预览将清理的项目）
+  -h, --help     显示帮助
+USAGE
+}
+
+if [[ $# -lt 1 ]]; then usage >&2; exit 2; fi
+if [[ "$1" == "-h" || "$1" == "--help" ]]; then usage; exit 0; fi
+
+TASK_NAME="$1"; shift
+KEEP_BRANCH=0
+YES=0
+while (($#)); do
+  case "$1" in
+    --keep-branch) KEEP_BRANCH=1 ;;
+    --yes) YES=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "未知参数：$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [[ ! "$TASK_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$ ]]; then
+  echo "错误：任务名格式无效。" >&2
+  exit 2
+fi
+
+SESSION_NAME="ai-${TASK_NAME}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-task"
+STATE_FILE="${STATE_DIR}/${SESSION_NAME}.json"
+WT_ROOT="$(canonical_path "${AI_WT_ROOT:-${HOME}/worktrees}")"
+BRANCH_NAME="task/${TASK_NAME}"
+
+# 定位主仓库（支持在主仓库、worktree 内，或通过状态文件记录的 repo_root 运行）
+REPO_ROOT=""
+if git rev-parse --show-toplevel >/dev/null 2>&1; then
+  REPO_ROOT="$(git rev-parse --show-toplevel)"
+elif [[ -f "$STATE_FILE" ]]; then
+  REPO_ROOT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("repo_root",""))' "$STATE_FILE" 2>/dev/null || true)"
+fi
+
+TARGET_DIR=""
+REVIEW_DIR=""
+if [[ -n "$REPO_ROOT" && -d "$REPO_ROOT" ]]; then
+  MAIN_ROOT="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [[ -n "$MAIN_ROOT" ]] && REPO_ROOT="$MAIN_ROOT"
+  REPO_NAME="$(basename "$REPO_ROOT")"
+  TARGET_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}"
+  REVIEW_DIR="${WT_ROOT}/${REPO_NAME}-${TASK_NAME}-review"
+fi
+
+# 检查 worktree 合法性与干净状态
+if [[ -n "$TARGET_DIR" && -d "$TARGET_DIR" ]]; then
+  if ! git -C "$REPO_ROOT" worktree list --porcelain | grep -Fqx "worktree $TARGET_DIR"; then
+    echo "错误：任务路径存在但不是此仓库登记的 worktree：$TARGET_DIR" >&2
+    exit 1
+  fi
+  if [[ -n "$(git -C "$TARGET_DIR" status --porcelain)" ]]; then
+    echo "错误：任务 worktree 有未提交或未跟踪内容，未执行任何清理：$TARGET_DIR" >&2
+    exit 1
+  fi
+fi
+
+if [[ -n "$REVIEW_DIR" && -d "$REVIEW_DIR" ]]; then
+  if ! git -C "$REPO_ROOT" worktree list --porcelain | grep -Fqx "worktree $REVIEW_DIR"; then
+    echo "错误：审查路径存在但不是此仓库登记的 worktree：$REVIEW_DIR" >&2
+    exit 1
+  fi
+fi
+
+# 查找活跃的 cmux 工作区
+WS_REF=""
+if command -v cmux >/dev/null 2>&1 && cmux identify --json >/dev/null 2>&1; then
+  WS_REF="$(python3 - "$SESSION_NAME" "$STATE_FILE" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+
+name, state_path = sys.argv[1], Path(sys.argv[2])
+r = subprocess.run(["cmux", "workspace", "list", "--json"], capture_output=True, text=True)
+if r.returncode != 0:
+    sys.exit(0)
+try:
+    workspaces = json.loads(r.stdout).get("workspaces", [])
+except Exception:
+    sys.exit(0)
+
+saved_ref = None
+if state_path.is_file():
+    try:
+        saved_ref = json.loads(state_path.read_text(encoding="utf-8")).get("workspace_ref")
+    except Exception:
+        pass
+
+for w in workspaces:
+    if saved_ref and w.get("ref") == saved_ref:
+        print(w["ref"])
+        sys.exit(0)
+for w in workspaces:
+    if w.get("title") == name or w.get("custom_title") == name:
+        print(w["ref"])
+        sys.exit(0)
+PY
+)"
+fi
+
+HAS_ACTIONS=0
+echo "将执行以下清理："
+if [[ -n "$WS_REF" ]]; then
+  echo "  关闭 cmux 工作区：${SESSION_NAME} (${WS_REF})"
+  HAS_ACTIONS=1
+fi
+if [[ -n "$TARGET_DIR" && -d "$TARGET_DIR" ]]; then
+  echo "  移除已确认干净的任务 worktree：${TARGET_DIR}"
+  HAS_ACTIONS=1
+fi
+if [[ -n "$REVIEW_DIR" && -d "$REVIEW_DIR" ]]; then
+  echo "  强制移除审查快照 worktree：${REVIEW_DIR}"
+  HAS_ACTIONS=1
+fi
+if ((KEEP_BRANCH == 0)) && [[ -n "$REPO_ROOT" ]] && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
+  echo "  尝试安全删除已合并分支：${BRANCH_NAME}"
+  HAS_ACTIONS=1
+fi
+if [[ -f "$STATE_FILE" ]]; then
+  echo "  移除任务状态文件：${STATE_FILE}"
+  HAS_ACTIONS=1
+fi
+
+if ((HAS_ACTIONS == 0)); then
+  echo "  （未找到与任务 ${TASK_NAME} 对应的工作区、worktree、分支或状态文件）"
+  exit 0
+fi
+
+if ((YES == 0)); then
+  echo "未执行。确认上述路径后重新运行并加 --yes。"
+  exit 0
+fi
+
+# 防止当前 shell 位于即将删除的 worktree 内导致 git worktree remove 报错
+if [[ -n "$TARGET_DIR" && "$(pwd)" == "$TARGET_DIR"* && -n "$REPO_ROOT" ]]; then
+  cd "$REPO_ROOT"
+fi
+
+if [[ -n "$WS_REF" ]]; then
+  cmux workspace close "$WS_REF" --force >/dev/null
+  echo "已关闭 cmux 工作区：${SESSION_NAME} (${WS_REF})"
+fi
+if [[ -n "$REVIEW_DIR" && -d "$REVIEW_DIR" ]]; then
+  git -C "$REPO_ROOT" worktree remove --force "$REVIEW_DIR"
+  echo "已移除审查快照：${REVIEW_DIR}"
+fi
+if [[ -n "$TARGET_DIR" && -d "$TARGET_DIR" ]]; then
+  git -C "$REPO_ROOT" worktree remove "$TARGET_DIR"
+  echo "已移除 worktree：${TARGET_DIR}"
+fi
+if [[ -n "$REPO_ROOT" ]]; then
+  git -C "$REPO_ROOT" worktree prune
+fi
+if ((KEEP_BRANCH == 0)) && [[ -n "$REPO_ROOT" ]] && git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH_NAME}"; then
+  if git -C "$REPO_ROOT" branch -d "$BRANCH_NAME"; then
+    echo "已删除分支：${BRANCH_NAME}"
+  else
+    echo "分支未合并或无法安全删除，已保留：${BRANCH_NAME}" >&2
+  fi
+fi
+if [[ -f "$STATE_FILE" ]]; then
+  rm -f "$STATE_FILE"
+fi
+
+echo "清理完成。"
