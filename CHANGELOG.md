@@ -2,6 +2,14 @@
 
 ## 2026-12-29
 
+### 本机配置回写仓库（Air-14 → `os/linux-mint/mint-tools/`）
+- `recipes/node.sh`：采纳本机更安全的版本——升级前记录 `npm ls -g` 全局包（claude/codex 等），替换 `~/.local/node` 后自动重装，并校验解压目录完整、失败时清理临时目录，避免升级 Node 冲掉 npm 全局包。
+- 新增 `ghostty-config`：把 Air-14 实际使用并通过 `ghostty +validate-config` 的完整 Ghostty 配置（字体、Catppuccin Mocha、`copy-on-select = both`、右键复制/粘贴、`Shift+Insert`、`command = /usr/bin/zsh`、Ctrl+Enter/F11、`super+ctrl+方向键` 分屏切换）纳入仓库；`Linux-Mint配套工具集安装与实战教程.md` 3.1 节改为直接引用该文件，不再内嵌精简旧版。
+- 新增 `enabled.conf`：本机 `~/.config/local-tools/enabled.conf` 基线（11 项启用、`node` 停用），README 安装步骤补充复制（不覆盖已有文件）。
+- 修正 Linux Mint 教程中重组后残留的旧路径（`scripts/` → `os/linux-mint/scripts/`、`os/common/codex-review`、`os/linux-mint/mint-tools/tmux.conf`），3.3 节改为链接桌面版 `mint-tools/tmux.conf`（原先误链到服务器版 `tmux-server.conf`）。
+- 本机同步：`~/.tmux.conf` 的 `status-interval` 由 15 改为仓库版的 5，`ai-alert` 状态栏提醒刷新更及时；其余脚本已与仓库一致。
+- `mint-tools/README.md` 补充 Claude Code hooks 的合并说明（已有 `settings.json` 时只合并 `hooks` 字段，不覆盖 env/模型配置）。
+
 ### 仓库按「通用 / 系统 / 硬件」三层重组
 - 新增 `docs/`（通用方法论、速查表与互动演示）、`os/`（按操作系统与终端栈拆分：`common/`、`macos-cmux/`、`linux-mint/`）、`hosts/`（按具体硬件机台归档：`macbook-air/`、`lenovo-xiaoxin-air14-2021/`、`thinkpad-t460/`、`openwrt-router/`）。
 - 全部原有文档与脚本使用 `git mv` 迁移以完整保留 Git 历史；回收 Mac 本地未提交的《从零上手-macOS-cmux-AI-Git-worktree.md》至 `os/macos-cmux/docs/`。

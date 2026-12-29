@@ -1,6 +1,6 @@
 # Linux Mint 22.x（Ghostty + tmux）科研多 Agent 配套工具集：方案 A 安装与实战教程
 
-> 适用环境：**Linux Mint 22.x（Ubuntu 24.04 底座，X11 Cinnamon，Bash）+ Ghostty + tmux + 本仓库 `scripts/`**。
+> 适用环境：**Linux Mint 22.x（Ubuntu 24.04 底座，X11 Cinnamon，Bash）+ Ghostty + tmux + 本仓库 `os/linux-mint/` 脚本**。
 > 安装策略：**方案 A（`apt` 底座 + 官方最新版二进制/源）**——干净、不引入额外包管理器，同时避开 Ubuntu 24.04 官方源里工具过旧的坑。
 > 与 [macOS-cmux配套工具集安装与实战教程.md](../../macos-cmux/docs/macOS-cmux配套工具集安装与实战教程.md) 配套对应，两台机器的配置和习惯几乎完全一致。
 
@@ -15,7 +15,7 @@
 | **Git 审稿与隔离** | **`git worktree`** + **`lazygit`** + **`delta`** | `worktree` 隔离同仓并行任务；`lazygit` 可视化扫改动/回退；`delta` 美化 `git diff` | 与 Mac 用法 100% 一致 |
 | **科研 Python 环境** | **`uv`**（可与 `conda` 共存） | 极速隔离 Python 环境，开新 worktree 几秒复现依赖且复用硬链接缓存 | 替代缓慢的 `pip` + `venv` |
 | **终端效率四小件** | **`zoxide`** + **`fzf`** + **`ripgrep`** + **`glow`** | 秒跳目录 / 模糊搜历史命令 / 极速搜代码 / 终端漂亮读 `.review/` 审稿报告 | 替代 `cd` / 上键 / `grep` / `cat` |
-| **本仓库脚本** | `ai-task` / `ai-task-done` / `codex-review` / `ai-review-save` | 一键建/清 worktree + 拉起只读审稿窗格 + 抓取审稿输出落盘 | 见本仓库 `scripts/` |
+| **本仓库脚本** | `ai-task` / `ai-task-done` / `codex-review` / `ai-review-save` | 一键建/清 worktree + 拉起只读审稿窗格 + 抓取审稿输出落盘 | 见 `os/linux-mint/scripts/` |
 | **远程服务器** | `~/.ssh/config` + 可选 **`mosh`** | SSH 连接复用秒连 + 弱网/休眠不断线 | 配合远端 `tmux` |
 | **图形化补充** | **Obsidian** + **VS Code**（或 **Zed**） | Obsidian 写研究笔记；VS Code 只在看图/PDF/大 Diff 时打开 | 不拿重型 IDE 管多 Agent |
 
@@ -82,12 +82,12 @@ sudo apt update && sudo apt install -y glow
 
 ```bash
 mkdir -p ~/.local/bin
-cp ./scripts/codex-review ./scripts/ai-task ./scripts/ai-task-done ./scripts/ai-doctor ./scripts/ai-review-save ~/.local/bin/
+cp os/common/codex-review os/linux-mint/scripts/ai-task os/linux-mint/scripts/ai-task-done os/linux-mint/scripts/ai-doctor os/linux-mint/scripts/ai-review-save ~/.local/bin/
 chmod +x ~/.local/bin/codex-review ~/.local/bin/ai-task ~/.local/bin/ai-task-done ~/.local/bin/ai-doctor ~/.local/bin/ai-review-save
 ai-doctor
 
 # 复制 tmux 配置（若已有 ~/.tmux.conf 请先备份）
-cp ./scripts/tmux.conf ~/.tmux.conf
+cp os/linux-mint/mint-tools/tmux.conf ~/.tmux.conf
 ```
 
 ### 2.5 可选图形化工具
@@ -117,22 +117,19 @@ done
 mkdir -p ~/.config/ghostty
 ```
 
-写入 `~/.config/ghostty/config`（与 macOS 端几乎完全共用）：
+仓库维护的完整版在 [`os/linux-mint/mint-tools/ghostty-config`](../mint-tools/ghostty-config)，直接复制即可：
 
-```ini
-# ~/.config/ghostty/config
-font-family = "JetBrainsMono Nerd Font"
-font-size = 13
-window-padding-x = 8
-window-padding-y = 8
-confirm-close-surface = false
-
-# 允许终端 OSC 9 / OSC 777 弹出 Cinnamon 桌面原生通知
-desktop-notifications = true
-
-# 划选自动进剪贴板（不习惯可删除，改用 Ctrl+Shift+C）
-copy-on-select = clipboard
+```bash
+mkdir -p ~/.config/ghostty
+cp os/linux-mint/mint-tools/ghostty-config ~/.config/ghostty/config
+ghostty +validate-config
 ```
+
+该配置在通用项（字体、主题 Catppuccin Mocha、内边距、`copy-on-select = both`、桌面通知、触摸板滚动、右键复制/粘贴、`Shift+Insert` 粘系统剪贴板）之外，还包含 Linux Mint/X11 的几条关键修复：
+
+- `command = /usr/bin/zsh`：桌面会话继承的 `SHELL` 可能是旧 `/bin/bash`，避免 Ghostty 启动 bash；
+- `ctrl+enter=unbind` + `f11=toggle_fullscreen`：把 Ctrl+Enter 让给 Claude Code；
+- 分屏切换从 `ctrl+alt+方向键`（被 Cinnamon 工作区快捷键占用）改绑到 `super+ctrl+方向键`。
 
 验证 Ghostty 桌面通知是否打通（右上角应弹 Cinnamon 横幅）：
 ```bash
@@ -186,9 +183,9 @@ source ~/.bashrc
 
 ---
 
-### 3.3 `tmux` 剪贴板补强（已内置于本仓库 `scripts/tmux.conf`）
+### 3.3 `tmux` 剪贴板补强（已内置于 `os/linux-mint/mint-tools/tmux.conf`）
 
-本仓库的 [scripts/tmux.conf](../../common/tmux-server.conf) 已针对 Linux Mint X11 做好开箱即用的剪贴板配置，核心就靠这 4 行：
+本仓库的 [os/linux-mint/mint-tools/tmux.conf](../mint-tools/tmux.conf) 已针对 Linux Mint X11 做好开箱即用的剪贴板配置，核心就靠这 4 行：
 
 ```tmux
 setw -g mode-keys vi
@@ -306,7 +303,7 @@ uv sync
 
 ## 五、第四步：Linux Mint 真实科研 15 分钟串联演练
 
-场景：在 Linux Mint 本机同时做「课题 A 新模型」和「课题 A 修画图 Bug」，并用本仓库 `scripts/` 完成 `agy` 实施 + `codex-review` 审稿闭环。
+场景：在 Linux Mint 本机同时做「课题 A 新模型」和「课题 A 修画图 Bug」，并用本仓库 `os/linux-mint/scripts/` 完成 `agy` 实施 + `codex-review` 审稿闭环。
 
 ```bash
 # 1. 秒跳到课题主仓库
@@ -350,7 +347,7 @@ ai-task fix-plot --worktree main
 | :--- | :--- | :--- |
 | `~/.bashrc` 报错 `unknown option: --bash` | Mint 22 `apt` 安装的 `fzf` 为 0.44 旧版 | 按本文 3.2 节改用 `source /usr/share/doc/fzf/examples/key-bindings.bash` |
 | 敲 `uv`、`z`、`ai-task` 提示 `command not found` | `~/.local/bin` 未加入 `PATH` 或未重载 `~/.bashrc` | 确认 `~/.bashrc` 有 `export PATH="$HOME/.local/bin:$PATH"` 并执行 `source ~/.bashrc` |
-| `tmux` 复制模式按 `y` 或鼠标拖选没进系统剪贴板 | 缺 `xclip` 或未更新到新版 `scripts/tmux.conf` | 确认已 `sudo apt install -y xclip`，并确保 `~/.tmux.conf` 含 `setw -g mode-keys vi`、`set -g set-clipboard on` 与 `MouseDragEnd1Pane` 绑定，然后 `tmux source-file ~/.tmux.conf` |
+| `tmux` 复制模式按 `y` 或鼠标拖选没进系统剪贴板 | 缺 `xclip` 或未更新到新版 `os/linux-mint/mint-tools/tmux.conf` | 确认已 `sudo apt install -y xclip`，并确保 `~/.tmux.conf` 含 `setw -g mode-keys vi`、`set -g set-clipboard on` 与 `MouseDragEnd1Pane` 绑定，然后 `tmux source-file ~/.tmux.conf` |
 | 左右分屏复制时把中间竖线 `│` 一起复制进去了 | 按住了 `Shift` 走了终端原生矩形选区 | **不要按 `Shift`**，直接拖选走 `tmux` 单窗格选区（或先 `Ctrl+b z` 临时全屏当前窗格） |
 | `lazygit` 界面出现方框 `□` 乱码 | 未装 Nerd Font 或缓存未刷新 | 按 2.2 节解压 `JetBrainsMono.zip` 到 `~/.local/share/fonts/` 并跑 `fc-cache -fv`，重启 Ghostty |
 | `mosh gpu-box` 一直卡住连不上 | 服务器防火墙未开 UDP 60000-61000 | 开放 UDP 端口，或改用 `ssh -t gpu-box 'tmux attach'`（已配 `ControlMaster` 同样稳） |

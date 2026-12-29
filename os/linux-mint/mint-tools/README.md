@@ -13,13 +13,15 @@
 | `systemd/local-tools-update.service` / `.timer` | systemd 用户定时器（每周一 03:00，`Persistent=true`），输出追加到 `local-tools.log` |
 | `pack-config.sh` | 打包本机配置为迁移包 `local-tools-config-YYYY-MM-DD.tar.gz`（默认输出 `~/Downloads`） |
 | `migrate-install.sh` | 迁移包内的 `install.sh` 模板：在新机器部署配置/定时器，可选 `--install-software` 安装全部软件 |
-| `recipes/*.sh` | local-tools 配方：glow、atuin、fzf-tab、zsh-autocomplete、codex、claude、cc-switch、agy、node、uv、lazygit、zellij |
+| `recipes/*.sh` | local-tools 配方：glow、atuin、fzf-tab、zsh-autocomplete、codex、claude、cc-switch、agy、node、uv、lazygit、zellij（`node.sh` 升级时会保留并重装 npm 全局包） |
+| `enabled.conf` | 每周自动更新的启用列表（本机基线：claude/codex/agy/cc-switch/atuin/fzf-tab/glow/lazygit/uv/zellij/zsh-autocomplete；`node` 默认停用） |
 | `ai-tmux` | 为项目目录创建/进入 AI 工作会话（claude / codex / agy 各占一个窗格） |
 | `ai-alert` | AI CLI 完成或需要授权时提醒：tmux 窗口高亮 + 状态栏消息 + 桌面通知 |
 | `md-popup` | tmux `prefix g` 弹窗里用 glow 预览当前目录 README.md / 第一个 .md |
 | `mdopen` | `.md` 打开方式选择器（zenity）：MarkText / Zettlr / mdview / xed；「默认编辑器」直接调 xed，不会递归回 mdopen |
 | `tldr-update` | 手动更新 tealdeer 页面缓存（绕过 `tldr --update` 的 zip 解压失败问题） |
-| `tmux.conf` | 增强版 tmux 配置：Ctrl-a 前缀、插件（resurrect/continuum/tmux-fzf）、弹窗、AI 提醒高亮 |
+| `tmux.conf` | 增强版 tmux 配置：Ctrl-a 前缀、插件（resurrect/continuum/tmux-fzf）、弹窗、AI 提醒高亮（`status-interval 5` 保证提醒刷新及时） |
+| `ghostty-config` | Ghostty 完整配置（Linux Mint/X11）：字体、主题、复制粘贴、桌面通知、Ctrl+Enter/F11、`super+ctrl+方向键` 分屏切换 |
 | `claude-settings.local.json` | Claude Code 钩子示例（Notification / Stop → ai-alert） |
 
 ## 包含的软件
@@ -40,6 +42,7 @@ mkdir -p ~/.local/bin ~/.config/local-tools/recipes
 cp local-tools user-update ai-tmux ai-alert md-popup mdopen tldr-update ~/.local/bin/
 chmod +x ~/.local/bin/{local-tools,user-update,ai-tmux,ai-alert,md-popup,mdopen,tldr-update}
 cp recipes/*.sh ~/.config/local-tools/recipes/
+[ -e ~/.config/local-tools/enabled.conf ] || cp enabled.conf ~/.config/local-tools/enabled.conf
 
 # 每周自动更新（每周一 03:00 跑 local-tools update + flatpak update --user；失败弹桌面通知）
 mkdir -p ~/.config/systemd/user
@@ -54,15 +57,21 @@ for r in tmux-plugins/tpm tmux-plugins/tmux-resurrect tmux-plugins/tmux-continuu
   git clone --depth 1 "https://github.com/$r.git" ~/.tmux/plugins/${r#*/}
 done
 
+# Ghostty 配置（先备份已有配置；改完用 ghostty +validate-config 校验）
+mkdir -p ~/.config/ghostty
+cp ghostty-config ~/.config/ghostty/config
+
 # local-tools：按需安装并启用（会加入 enabled.conf，被每周自动更新覆盖）
 local-tools install glow
 local-tools install uv
 # … 其余参考 `local-tools list`
 
-# Claude Code hooks（没有该文件可直接复制；已有则手动合并 hooks 字段）
+# Claude Code hooks（没有 ~/.claude/settings.json 时可直接复制为 settings.local.json；
+# 若已有 settings.json/settings.local.json，请只合并 hooks 字段，不要覆盖已有 env/模型配置）
 mkdir -p ~/.claude
 cp claude-settings.local.json ~/.claude/settings.local.json
 # 若你的 Claude Code 不展开 $HOME，请把文件里的 $HOME 换成绝对路径（如 /home/你的用户名）
+# 验证：jq '.hooks' ~/.claude/settings.json（或 settings.local.json）应能看到 Notification/Stop
 ```
 
 Codex 的完成提醒：在 `~/.codex/config.toml` 最上方（任何 `[table]` 之前）加一行：

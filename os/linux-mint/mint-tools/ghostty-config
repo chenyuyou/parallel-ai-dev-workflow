@@ -1,0 +1,52 @@
+# 明确用 zsh 启动：桌面会话里继承到的 SHELL 仍是 /bin/bash（切换默认 shell 之前登录的会话）
+# 不写这一行时 Ghostty 会优先读 $SHELL 从而启动 bash
+command = /usr/bin/zsh
+# Ghostty 配置（Linux Mint / X11）
+font-family = "JetBrainsMono NFM"
+# 找不到的字符（中文等）回退到 Noto CJK
+font-family = "Noto Sans Mono CJK SC"
+font-size = 13
+theme = Catppuccin Mocha
+
+window-padding-x = 8
+window-padding-y = 6
+confirm-close-surface = false
+
+# 复制粘贴：选中即写入剪贴板（类似 Warp/桌面习惯）
+# mouse-shift-capture=never：始终允许 Shift+拖选绕过程序鼠标捕获（tmux 开了 mouse on 时必须这样）
+copy-on-select = both
+clipboard-read = allow
+clipboard-write = allow
+mouse-shift-capture = never
+
+# 长任务完成后的通知 / OSC 9 / OSC 777
+desktop-notifications = true
+
+# 输入时隐藏鼠标指针
+mouse-hide-while-typing = true
+
+# 触摸板（precision 事件）滚动速度；默认 precision:1。嫌慢调大，嫌飘调小（如 precision:0.5）
+mouse-scroll-multiplier = precision:1,discrete:3
+
+# 右键：有选区就复制，没有选区就粘贴（桌面习惯；想恢复右键菜单改成 context-menu）
+right-click-action = copy-or-paste
+
+# Shift+Insert 粘贴系统剪贴板（默认是粘贴 PRIMARY 选区，跨程序复制后容易粘到旧内容）
+keybind = shift+insert=paste_from_clipboard
+
+# Ctrl+Enter 不再被 Ghostty 拦截（默认 ctrl+enter=toggle_fullscreen），透传给 Claude Code 等程序
+keybind = ctrl+enter=unbind
+# 全屏改绑 F11（原 Ctrl+Enter）
+keybind = f11=toggle_fullscreen
+
+# 分屏焦点切换：Ghostty 默认 Ctrl+Alt+方向键在 Cinnamon 里被窗口管理器占用
+# （切换工作区 switch-to-workspace-*，X11 下 Muffin 全局抓键，Ghostty 收不到），
+# 改绑到 Super+Ctrl+方向键，与调大小的 Super+Ctrl+Shift+方向键一致。
+keybind = ctrl+alt+arrow_left=unbind
+keybind = ctrl+alt+arrow_right=unbind
+keybind = ctrl+alt+arrow_up=unbind
+keybind = ctrl+alt+arrow_down=unbind
+keybind = super+ctrl+arrow_left=goto_split:left
+keybind = super+ctrl+arrow_right=goto_split:right
+keybind = super+ctrl+arrow_up=goto_split:up
+keybind = super+ctrl+arrow_down=goto_split:down
