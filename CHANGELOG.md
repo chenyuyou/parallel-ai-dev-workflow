@@ -2,6 +2,9 @@
 
 ## 2026-12-29
 
+### `ai-tmux` 多工具改为左右并列
+- `ai-tmux . agy claude` 原来是上下两个窗格（`split-window` 默认纵向 + `tiled` 在两窗格时按上下排布）；改为 `split-window -h` + `even-horizontal`，两个或更多工具都左右并列。
+
 ### 修复 `ai-task` 首次启动 tmux 时客户端被自动恢复切走
 - 现象：T460 在 tmux server 未运行时执行 `ai-task new --worktree`，看起来只打开了旧的 `paper` 会话、右侧审查窗格“没打开”；实际新会话 `ai-new` 已正确创建双栏（左 `agy`、右 `codex -s read-only`）。
 - 根因：`tmux new-session -d` 首次启动 server 后，`tmux-continuum` 约 1 秒自动恢复上次快照并执行 `tmux-resurrect` 的 `restore_state` → `switch-client -t paper`，把刚 attach 到 `ai-new` 的客户端切回旧会话。

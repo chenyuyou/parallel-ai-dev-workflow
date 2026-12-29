@@ -38,9 +38,10 @@ if tmux has-session -t "=$SESS" 2>/dev/null; then
 else
   tmux new-session -d -s "$SESS" -n "${TOOLS[0]}" -c "$DIR"
   for t in "${TOOLS[@]:1}"; do
-    tmux split-window -t "$SESS":1 -c "$DIR"
-    tmux select-layout -t "$SESS":1 tiled >/dev/null
+    tmux split-window -h -t "$SESS":1 -c "$DIR"
   done
+  # 左右并列（tmux 的 tiled 布局在两窗格、宽窗口下会变成上下排列）
+  tmux select-layout -t "$SESS":1 even-horizontal >/dev/null 2>&1
   tmux select-window -t "$SESS":1 >/dev/null 2>&1
   tmux select-pane -t "$SESS":1.1 >/dev/null 2>&1
   tmux set-option -t "$SESS" @ai_dir "$DIR"
