@@ -8,6 +8,7 @@
 - `claude-settings.local.json` 升级为完整模板：加入四个隐私开关（`DISABLE_TELEMETRY` 等）并保留 hooks；`mint-tools/README.md` 补充合并说明。
 - 双机同步：T460 采用 Air-14 的 `.zshrc` / `.zshenv` / `.profile`，Air-14 采用 T460 的增强 `.bashrc` 与 Codex 配置（含 `go-bridge` MCP）；T460 补充 Claude 隐私开关与 test 仓库 trust；两台统一运行 `local-tools update`，工具版本完全一致。
 - T460 的 `wifi-stability-monitor`（未跟踪）仍待在 T460 在线后提交。
+- `recipes/agy.sh`：更新/移除时清理 agy 自更新留下的 `agy.<时间戳>.old`（每个约 360MB）。
 
 ## 2026-12-29
 

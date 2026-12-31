@@ -26,7 +26,9 @@ recipe_update() {
   [ -n "$bin" ] || { rm -rf "$tmp"; err "压缩包里找不到 antigravity"; return 1; }
   mkdir -p "$(dirname "$DEST")"; install -m755 "$bin" "$DEST"
   rm -rf "$tmp"
+  # agy 自带自更新会在可执行文件旁留下 agy.<时间戳>.old（每个约 360MB），更新时顺手清理
+  rm -f "$DEST".*.old
   printf '%s\n' "$vb" > "$STATE_DIR/$NAME"
   say "$NAME 已更新到 ${vb/-/+}"
 }
-recipe_remove() { rm -f "$DEST" "$STATE_DIR/$NAME"; say "$NAME 已移除"; }
+recipe_remove() { rm -f "$DEST" "$DEST".*.old "$STATE_DIR/$NAME"; say "$NAME 已移除"; }
