@@ -2,6 +2,10 @@
 
 ## 2026-12-29
 
+### tmux 鼠标粘贴与 Ghostty 统一
+- `os/linux-mint/mint-tools/tmux.conf`：tmux `mouse on` 下右键改为「有选区复制、无选区粘贴系统剪贴板」，中键改为粘贴系统剪贴板（此前右键只弹 tmux 菜单、中键只粘 tmux 内部 buffer）；鼠标被窗格程序捕获时仍透传统一处理。
+- 统一日常操作：选中即复制 + `Ctrl+Shift+V`（或 `Shift+Insert`）粘贴，Ghostty/tmux 内外一致。
+
 ### `ai-tmux` 多工具改为左右并列
 - `ai-tmux . agy claude` 原来是上下两个窗格（`split-window` 默认纵向 + `tiled` 在两窗格时按上下排布）；改为 `split-window -h` + `even-horizontal`，两个或更多工具都左右并列。
 
