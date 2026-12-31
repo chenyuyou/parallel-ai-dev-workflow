@@ -1,0 +1,19 @@
+skip_global_compinit=1
+
+# 确保所有 zsh（含非交互 SSH / AI 子进程 / #!/usr/bin/env node）都能找到本地工具
+for _p in "$HOME/.local/node/bin" "$HOME/.local/bin"; do
+  if [[ -d "$_p" && ":$PATH:" != *":$_p:"* ]]; then
+    export PATH="$_p:$PATH"
+  fi
+done
+unset _p
+
+# 默认终端编辑器（供 git / lazygit / zellij / codex 使用）
+export EDITOR="${EDITOR:-nano}"
+export VISUAL="${VISUAL:-$EDITOR}"
+
+# Claude Code 隐私：关闭使用指标遥测、错误上报、反馈问卷和 /feedback 命令（保留自动更新）
+export DISABLE_TELEMETRY=1
+export DISABLE_ERROR_REPORTING=1
+export CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1
+export DISABLE_FEEDBACK_COMMAND=1

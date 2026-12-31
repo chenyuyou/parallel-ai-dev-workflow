@@ -22,7 +22,9 @@
 | `tldr-update` | 手动更新 tealdeer 页面缓存（绕过 `tldr --update` 的 zip 解压失败问题） |
 | `tmux.conf` | 增强版 tmux 配置：Ctrl-a 前缀、插件（resurrect/continuum/tmux-fzf）、弹窗、AI 提醒高亮（`status-interval 5` 保证提醒刷新及时） |
 | `ghostty-config` | Ghostty 完整配置（Linux Mint/X11）：字体、主题、复制粘贴、桌面通知、Ctrl+Enter/F11、`super+ctrl+方向键` 分屏切换 |
-| `claude-settings.local.json` | Claude Code 钩子示例（Notification / Stop → ai-alert） |
+| `codex-config.toml` | Codex 配置模板：`notify` 接 `ai-alert`、默认模型/推理强度、`agent_conductor` MCP、project trust 示例 |
+| `claude-settings.local.json` | Claude Code 设置模板：隐私开关（`DISABLE_TELEMETRY` 等）+ 钩子（Notification / Stop → ai-alert） |
+| [`../dotfiles/`](../dotfiles/README.md) | Shell 配置模板：`zshrc` / `zshenv` / `profile` / `bashrc`（两台 Mint 机器取并集后的版本） |
 
 ## 包含的软件
 
@@ -66,19 +68,20 @@ local-tools install glow
 local-tools install uv
 # … 其余参考 `local-tools list`
 
-# Claude Code hooks（没有 ~/.claude/settings.json 时可直接复制为 settings.local.json；
-# 若已有 settings.json/settings.local.json，请只合并 hooks 字段，不要覆盖已有 env/模型配置）
+# Claude Code 设置（隐私开关 + hooks；没有该文件可直接复制为 settings.local.json；
+# 若已有 settings.json/settings.local.json，请只合并 env 中的隐私项与 hooks 字段，
+# 不要覆盖已有的代理地址/模型映射）
 mkdir -p ~/.claude
 cp claude-settings.local.json ~/.claude/settings.local.json
 # 若你的 Claude Code 不展开 $HOME，请把文件里的 $HOME 换成绝对路径（如 /home/你的用户名）
 # 验证：jq '.hooks' ~/.claude/settings.json（或 settings.local.json）应能看到 Notification/Stop
+
+# Shell 配置模板（zshrc / zshenv / profile / bashrc，详见 ../dotfiles/README.md）
+cp ../dotfiles/zshrc ../dotfiles/zshenv ../dotfiles/profile ../dotfiles/bashrc ~/
 ```
 
-Codex 的完成提醒：在 `~/.codex/config.toml` 最上方（任何 `[table]` 之前）加一行：
-
-```toml
-notify = ["/home/你的用户名/.local/bin/ai-alert", "codex"]
-```
+Codex 配置模板见 [`codex-config.toml`](./codex-config.toml)（`notify`、模型、MCP、project trust 示例）；
+复制到 `~/.codex/config.toml` 后把 `/home/你的用户名` 换成实际路径，原有 `[projects.*]` 条目保留即可。
 
 ## 打包迁移（本机 → 新机器）
 

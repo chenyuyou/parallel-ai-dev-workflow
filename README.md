@@ -22,7 +22,7 @@ parallel-ai-dev-workflow/
 ├── os/                          # 【系统层】按操作系统与终端栈分别定制
 │   ├── common/                  # 跨平台共用：codex-review、check-scripts、tmux-server.conf
 │   ├── macos-cmux/              # macOS + cmux 原生版（教程 + 4 个 cmux 原生脚本）
-│   └── linux-mint/              # Linux Mint / Ubuntu + Ghostty + tmux 版（教程 + scripts + mint-tools）
+│   └── linux-mint/              # Linux Mint / Ubuntu + Ghostty + tmux 版（教程 + scripts + mint-tools + dotfiles）
 └── hosts/                       # 【硬件层】绑定具体机型/硬件的驱动、内核参数与局域网配置
     ├── README.md                # 多机总览与共同配置基线
     ├── macbook-air/             # MacBook Air 主力机配置要点
@@ -52,7 +52,7 @@ parallel-ai-dev-workflow/
 | 系统与终端栈 | 上手与安装教程 | 专属脚本目录 |
 |---|---|---|
 | **macOS + `cmux`** | [从零上手-macOS-cmux](./os/macos-cmux/docs/从零上手-macOS-cmux-AI-Git-worktree.md) · [macOS 配套工具集](./os/macos-cmux/docs/macOS-cmux配套工具集安装与实战教程.md) | [os/macos-cmux/scripts/](./os/macos-cmux/scripts/) |
-| **Linux Mint / Ubuntu + `tmux`** | [从零上手-Ghostty-tmux](./os/linux-mint/docs/从零上手-Ghostty-tmux-AI-Git-worktree.md) · [Linux Mint 配套工具集](./os/linux-mint/docs/Linux-Mint配套工具集安装与实战教程.md) | [os/linux-mint/scripts/](./os/linux-mint/scripts/) · [mint-tools/](./os/linux-mint/mint-tools/) |
+| **Linux Mint / Ubuntu + `tmux`** | [从零上手-Ghostty-tmux](./os/linux-mint/docs/从零上手-Ghostty-tmux-AI-Git-worktree.md) · [Linux Mint 配套工具集](./os/linux-mint/docs/Linux-Mint配套工具集安装与实战教程.md) | [os/linux-mint/scripts/](./os/linux-mint/scripts/) · [mint-tools/](./os/linux-mint/mint-tools/) · [dotfiles/](./os/linux-mint/dotfiles/) |
 | **通用 / 远端 Linux 服务器** | — | [os/common/](./os/common/)（`codex-review`、`check-scripts`、`tmux-server.conf`） |
 
 ### 3. 按具体硬件机台查看（硬件层 `hosts/`）

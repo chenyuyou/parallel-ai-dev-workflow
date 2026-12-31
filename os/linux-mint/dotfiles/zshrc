@@ -1,0 +1,156 @@
+# ~/.zshrc — 轻量 zsh 配置（不用 oh-my-zsh，启动快）
+
+# PATH：本地工具目录（node/codex/claude/agy/cc-switch 等都在 ~/.local/bin）
+if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+  export PATH="$HOME/.local/bin:$HOME/.local/node/bin:$PATH"
+fi
+
+# 把 SHELL 统一成 zsh（桌面会话可能还继承着旧的 /bin/bash，会误导依赖 $SHELL 的程序）
+export SHELL=/usr/bin/zsh
+
+# 历史
+HISTFILE=$HOME/.zsh_history
+HISTSIZE=100000
+SAVEHIST=200000
+setopt APPEND_HISTORY INC_APPEND_HISTORY SHARE_HISTORY
+setopt HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS EXTENDED_HISTORY
+
+# 行为
+setopt AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS INTERACTIVE_COMMENTS EXTENDED_GLOB
+setopt NO_BEEP
+
+# 别名：复用 bash 那份
+[[ -f ~/.bash_aliases ]] && source ~/.bash_aliases
+
+# 提示符（带 git 分支）
+autoload -Uz vcs_info
+precmd_functions+=(vcs_info)
+zstyle ':vcs_info:git:*' formats ' %F{yellow}(%b)%f'
+setopt prompt_subst
+PROMPT='%F{green}%n@%m%f:%F{blue}%~%f${vcs_info_msg_0_}%# '
+
+# zoxide
+command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"
+
+# 以下插件和按键绑定依赖真实 TTY 与 ZLE；在非 TTY 的 `zsh -ic` 子进程里跳过，
+# 避免 fzf key-bindings 报 "(eval):1: can't change option: zle" 污染 stderr
+if [[ -o zle && -t 0 && -t 1 ]]; then
+  # 补全：zsh-autocomplete（输入时实时自动弹出候选，不用先按 Tab）
+  # 想换回 fzf-tab：注释下面 source 与末尾 zsh-autocomplete 的 bindkey，
+  # 取消下面 fzf-tab 三行与 fzf completion.zsh 的注释，然后 exec zsh
+  [[ -f ~/.local/share/zsh-plugins/zsh-autocomplete/zsh-autocomplete.plugin.zsh ]] && source ~/.local/share/zsh-plugins/zsh-autocomplete/zsh-autocomplete.plugin.zsh
+  zstyle ':completion:*' menu select
+  zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+  zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+  # 旧的 fzf-tab（已停用，保留配置方便切回）
+  # [[ -f ~/.local/share/zsh-plugins/fzf-tab/fzf-tab.plugin.zsh ]] && source ~/.local/share/zsh-plugins/fzf-tab/fzf-tab.plugin.zsh
+  # zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always $realpath'
+  # zstyle ':fzf-tab:*' accept-line enter
+
+  # 自动建议：zsh-autocomplete 自带实时补全提示，停用 zsh-autosuggestions（想换回 fzf-tab 时再取消注释）
+  # [[ -f /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+
+  # fzf：只保留按键（Ctrl-T 找文件、Alt-C 跳目录；Ctrl-R 由 atuin 接管）
+  # 不再 source fzf 的 completion.zsh —— 它会把 Tab 绑成 fzf-completion，覆盖 zsh-autocomplete
+  [[ -f /usr/share/doc/fzf/examples/key-bindings.zsh ]] && source /usr/share/doc/fzf/examples/key-bindings.zsh
+
+  # atuin 历史搜索（Ctrl-R）；保留 ↑ 的前缀搜索
+  command -v atuin >/dev/null 2>&1 && eval "$(atuin init zsh --disable-up-arrow)"
+
+  # zsh-autocomplete 的 menu-search / recent-paths 两个 widget 延迟到首次提示符才定义；先占位，避免 zsh-syntax-highlighting 启动时报警告
+  zle -N menu-search 2>/dev/null; zle -N recent-paths 2>/dev/null
+  # 语法高亮（放最后）
+  [[ -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+  # 历史前缀搜索：输入前缀后 ↑/↓ 只翻匹配的命令
+  autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+  zle -N up-line-or-beginning-search
+  zle -N down-line-or-beginning-search
+  bindkey '^[[A' up-line-or-beginning-search
+  bindkey '^[[B' down-line-or-beginning-search
+  bindkey '^[OA' up-line-or-beginning-search
+  bindkey '^[OB' down-line-or-beginning-search
+  # Ctrl+← / Ctrl+→ 按词移动
+  bindkey '^[[1;5D' backward-word
+  bindkey '^[[1;5C' forward-word
+  # zsh-autocomplete 按键（zsh-autocomplete 官方 CONFIGURATION 写法）：
+  # Tab / Shift+Tab → 进入补全菜单（menu-select）；菜单内 Tab/Shift+Tab 或方向键移动；Enter 直接执行
+  bindkey '^I' menu-select
+  bindkey '^[[Z' menu-select
+  bindkey -M menuselect '^I' menu-complete
+  bindkey -M menuselect '^[[Z' reverse-menu-complete
+  bindkey -M menuselect '^M' .accept-line
+fi
+
+# 在词中间也能补全
+setopt COMPLETE_IN_WORD
+# Linux 下模拟 macOS 的习惯
+alias open='xdg-open'
+alias pbcopy='xclip -selection clipboard'
+alias pbpaste='xclip -selection clipboard -o'
+
+# ===== 工具配置 =====
+# direnv（进目录自动加载 .envrc）
+command -v direnv >/dev/null 2>&1 && eval "$(direnv hook zsh)"
+
+# fzf：默认 reverse 布局，搜索用 fd，带 bat 预览
+export FZF_DEFAULT_OPTS="--height 60% --layout=reverse --border --info=inline"
+if command -v fdfind >/dev/null 2>&1; then
+  export FZF_DEFAULT_COMMAND='fdfind --type f --hidden --follow --exclude .git'
+  export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+  export FZF_ALT_C_COMMAND='fdfind --type d --hidden --follow --exclude .git'
+  export FZF_CTRL_T_OPTS="--preview 'bat --style=numbers --color=always --line-range :200 {} 2>/dev/null'"
+  export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --color=always {} 2>/dev/null'"
+fi
+
+# ripgrep 配置（smart-case、隐藏文件、忽略目录）
+export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
+
+# 补全外观
+# 注意：zsh-autocomplete 异步补全时，descriptions 的 format 里不能用 %F{..}/%f
+# 颜色写法（zsh 5.9 会走 terminfo tputs，在子 shell 里导致 zsh 段错误/core dump）。
+# 改用 %{...%} 包裹原始 ANSI 转义（与 zsh-autocomplete 自带配置一致）。
+zstyle ':completion:*:descriptions' format $'%{\e[33m%}%d%{\e[0m%}'
+zstyle ':completion:*' group-name ''
+zstyle ':completion:*' use-cache on
+zstyle ':completion:*' cache-path "$HOME/.cache/zsh/compcache"
+
+# OCR：ocr 图片.png -> 文字输出到终端（中英混合）
+ocr() {
+  [[ -f "$1" ]] || { echo "用法: ocr <图片或PDF>"; return 1; }
+  tesseract "$1" stdout -l chi_sim+eng 2>/dev/null
+}
+
+# 工具与 AI 效率指南（glow 分页查看）
+alias guide='glow -p ~/Documents/工具与AI效率指南.md'
+
+# 新装工具入门教程（glow 分页查看）
+alias guide2='glow -p ~/Documents/新装工具入门教程.md'
+# ai-* 命令分场景使用指南（glow 分页查看）
+alias aiguide='glow -p ~/Documents/ai-命令分场景使用指南.md'
+# Git 由浅入深教程（glow 分页查看）
+alias gitguide='glow -p ~/Documents/Git-由浅入深-教程.md'
+
+# Zellij：zai [会话名] → 两栏 codex 50% | agy 50%（布局 zai.kdl），已有会话则直接进入
+zai() {
+  local name="${1:-ai-$(basename "$PWD" | tr -c '[:alnum:]_-' '-' | sed 's/-\+$//')}"
+  if zellij list-sessions --no-formatting 2>/dev/null | awk '{print $1}' | grep -qx "$name"; then
+    zellij attach "$name"
+  else
+    zellij --session "$name" --new-session-with-layout zai
+  fi
+}
+
+# Zellij：zaip [会话名] → 原 ai-pair 布局（左 agy 实施 / 右 codex-review 审稿）
+zaip() {
+  local name="${1:-pair-$(basename "$PWD" | tr -c '[:alnum:]_-' '-' | sed 's/-\+$//')}"
+  if zellij list-sessions --no-formatting 2>/dev/null | awk '{print $1}' | grep -qx "$name"; then
+    zellij attach "$name"
+  else
+    zellij --session "$name" --new-session-with-layout ai-pair
+  fi
+}
+
+
+# 快速上手：AI 效率工作流（glow 分页查看）
+alias start='glow -p ~/Documents/快速上手-AI效率工作流.md'

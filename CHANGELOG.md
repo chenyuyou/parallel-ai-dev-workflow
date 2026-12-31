@@ -1,5 +1,14 @@
 # 本地优化说明（相对上游 main）
 
+## 2026-12-31
+
+### 双机配置取并集 + 模板入库
+- 新增 `os/linux-mint/dotfiles/`：`zshrc` / `zshenv` / `profile` / `bashrc`（Air-14 与 T460 合并后的版本）及安装说明。
+- 新增 `os/linux-mint/mint-tools/codex-config.toml`：`notify = ai-alert`、默认模型/推理强度、`agent_conductor` MCP、project trust 示例。
+- `claude-settings.local.json` 升级为完整模板：加入四个隐私开关（`DISABLE_TELEMETRY` 等）并保留 hooks；`mint-tools/README.md` 补充合并说明。
+- 双机同步：T460 采用 Air-14 的 `.zshrc` / `.zshenv` / `.profile`，Air-14 采用 T460 的增强 `.bashrc` 与 Codex 配置（含 `go-bridge` MCP）；T460 补充 Claude 隐私开关与 test 仓库 trust；两台统一运行 `local-tools update`，工具版本完全一致。
+- T460 的 `wifi-stability-monitor`（未跟踪）仍待在 T460 在线后提交。
+
 ## 2026-12-29
 
 ### tmux 鼠标粘贴与 Ghostty 统一

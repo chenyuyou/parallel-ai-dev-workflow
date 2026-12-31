@@ -1,0 +1,29 @@
+# ~/.codex/config.toml — Linux Mint 模板（2026-12-31 双机合并版）
+# 把 /home/你的用户名 替换为实际家目录（建议绝对路径）。
+# 注意：顶层键必须写在任何 [table] 之前。
+
+# Codex 完成 / 需要授权时调用 ai-alert（tmux 高亮 + 桌面通知）
+notify = ["/home/你的用户名/.local/bin/ai-alert", "codex"]
+
+# 默认模型与推理强度（按需修改；不写则用 Codex 默认）
+model = "gpt-6-luna"
+model_reasoning_effort = "medium"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3
+
+[tui]
+screen_reader_detection_done = true
+
+# 可选：agent_conductor MCP（需先有 ~/.codex/go-bridge/public_mcp.py）
+[mcp_servers.agent_conductor]
+command = "/usr/bin/python3"
+args = ["-I", "/home/你的用户名/.codex/go-bridge/public_mcp.py"]
+cwd = "/home/你的用户名/.codex/go-bridge"
+tool_timeout_sec = 400
+enabled_tools = ["deepseek_public"]
+
+# 仓库信任（避免 codex 首次进入仓库时弹 Trust 对话框；路径换成仓库根目录，可写多条）
+# [projects."/home/你的用户名/你的仓库"]
+# trust_level = "trusted"
