@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # ai-tmux — 为项目目录创建/进入 AI 工作会话（一个工具一个窗格）
 # 用法：ai-tmux [-d] [-n 会话名] [目录] [工具 …]
-#   ai-tmux                    # 当前目录，默认开 claude / codex / agy 三个窗格
-#   ai-tmux ~/proj             # 指定项目目录（会话名 ai-<目录名>）
-#   ai-tmux ~/proj claude      # 只开一个 claude 窗格（全屏）
+#   ai-tmux                    # 当前目录，默认开 1 个普通 tmux 窗格（不自动启动工具）
+#   ai-tmux ~/proj             # 指定项目目录（会话名 ai-<目录名>），开 1 个普通窗格
+#   ai-tmux agy                # 当前目录，只开 1 个 agy 窗格（全屏）
+#   ai-tmux agy claude         # 当前目录，左右并列 2 个窗格，分别进入 agy 与 claude
+#   ai-tmux ~/proj claude      # 指定目录，只开一个 claude 窗格（全屏）
 #   ai-tmux -n 客户A ~/proj claude codex
 #   ai-tmux -d ~/proj          # 只创建不进入（后台），打印会话名
 # 已在 tmux 里则用 switch-client 切过去，不会嵌套；在 tmux 外用 attach。
@@ -25,7 +27,6 @@ DIR="${DIR:-$PWD}"
 DIR=$(cd "$DIR" 2>/dev/null && pwd) || { echo "目录不存在" >&2; exit 1; }
 
 TOOLS=("$@")
-[ "${#TOOLS[@]}" -eq 0 ] && TOOLS=(claude codex agy)
 
 if [ -z "$SESS" ]; then
   PROJ=$(basename "$DIR" | tr -c '[:alnum:]_-' '-' | sed 's/^-\+//; s/-*$//')
@@ -36,23 +37,28 @@ if tmux has-session -t "=$SESS" 2>/dev/null; then
   # 已存在（精确匹配确认过）：让该会话留在当前目录
   tmux set-option -t "$SESS" @ai_dir "$DIR" >/dev/null 2>&1
 else
-  tmux new-session -d -s "$SESS" -n "${TOOLS[0]}" -c "$DIR"
-  for t in "${TOOLS[@]:1}"; do
-    tmux split-window -h -t "$SESS":1 -c "$DIR"
-  done
-  # 左右并列（tmux 的 tiled 布局在两窗格、宽窗口下会变成上下排列）
-  tmux select-layout -t "$SESS":1 even-horizontal >/dev/null 2>&1
-  tmux select-window -t "$SESS":1 >/dev/null 2>&1
-  tmux select-pane -t "$SESS":1.1 >/dev/null 2>&1
+  WIN_NAME="${TOOLS[0]:-shell}"
+  tmux new-session -d -s "$SESS" -n "$WIN_NAME" -c "$DIR"
+  if [ "${#TOOLS[@]}" -gt 0 ]; then
+    for t in "${TOOLS[@]:1}"; do
+      tmux split-window -h -t "$SESS":1 -c "$DIR"
+    done
+    # 左右并列（tmux 的 tiled 布局在两窗格、宽窗口下会变成上下排列）
+    tmux select-layout -t "$SESS":1 even-horizontal >/dev/null 2>&1
+    tmux select-window -t "$SESS":1 >/dev/null 2>&1
+    tmux select-pane -t "$SESS":1.1 >/dev/null 2>&1
+  fi
   tmux set-option -t "$SESS" @ai_dir "$DIR"
-  # 等 shell 就绪后，在每个窗格输入对应工具命令
-  sleep 0.4
-  i=1
-  for t in "${TOOLS[@]}"; do
-    tmux send-keys -t "$SESS":1."$i" "$t" C-m
-    tmux select-pane -t "$SESS":1."$i" -T "$t" >/dev/null 2>&1
-    i=$((i + 1))
-  done
+  if [ "${#TOOLS[@]}" -gt 0 ]; then
+    # 等 shell 就绪后，在每个窗格输入对应工具命令
+    sleep 0.4
+    i=1
+    for t in "${TOOLS[@]}"; do
+      tmux send-keys -t "$SESS":1."$i" "$t" C-m
+      tmux select-pane -t "$SESS":1."$i" -T "$t" >/dev/null 2>&1
+      i=$((i + 1))
+    done
+  fi
 fi
 
 if [ "$DETACH" = 1 ]; then printf '%s	%s

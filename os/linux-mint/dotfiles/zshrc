@@ -154,3 +154,164 @@ zaip() {
 
 # 快速上手：AI 效率工作流（glow 分页查看）
 alias start='glow -p ~/Documents/快速上手-AI效率工作流.md'
+
+# === ai-* 命令 zsh 补全 ===
+if ! (( $+functions[compdef] )); then
+  autoload -Uz compinit && compinit
+fi
+
+_ai_tmux_sessions() {
+  local -a sessions
+  sessions=(${(f)"$(tmux list-sessions -F "#{session_name}" 2>/dev/null)"})
+  sessions=(${sessions:#})
+  (( ${#sessions} )) && compadd -J sessions -X $'%{\e[33m%}已有 tmux 会话%{\e[0m%}' -- $sessions
+}
+
+_ai_task_names() {
+  local -a names
+  names=(${(f)"$(tmux list-sessions -F "#{session_name}" 2>/dev/null | sed -n "s/^ai-//p"; git branch --list "task/*" --format="%(refname:short)" 2>/dev/null | sed "s|^task/||")"})
+  names=(${(u)names:#})
+  (( ${#names} )) && compadd -J tasks -X $'%{\e[33m%}已有任务名%{\e[0m%}' -- $names
+}
+
+_ai_git_branches() {
+  local -a branches
+  branches=(${(f)"$(git for-each-ref --format="%(refname:short)" refs/heads refs/remotes 2>/dev/null)"})
+  branches=(${branches:#})
+  (( ${#branches} )) && compadd -J branches -X $'%{\e[33m%}Git 分支%{\e[0m%}' -- $branches
+}
+
+_ai_tmux() {
+  local prev="${words[CURRENT-1]}"
+  local cur="${words[CURRENT]}"
+  if [[ "$prev" == "-n" ]]; then
+    _ai_tmux_sessions
+    return 0
+  fi
+  if [[ "$cur" == -* ]]; then
+    local -a opts=(
+      "-d:后台创建，不自动进入会话"
+      "-n:指定或复用 tmux 会话名"
+      "-h:显示帮助"
+    )
+    _describe -t options "选项" opts
+    return 0
+  fi
+  local -a tools=(
+    "agy:启动 Antigravity CLI"
+    "claude:启动 Claude Code"
+    "codex:启动 Codex CLI"
+  )
+  _describe -t tools "AI 工具" tools
+  _files -/
+}
+
+_ai_task() {
+  local prev="${words[CURRENT-1]}"
+  case "$prev" in
+    --agent|--reviewer)
+      local -a tools=(
+        "agy:Antigravity CLI"
+        "claude:Claude Code"
+        "codex:Codex CLI"
+      )
+      _describe -t tools "AI 工具" tools
+      return 0
+      ;;
+    --agent-effort|--review-effort)
+      local -a efforts=(
+        "low:低推理强度"
+        "medium:中等推理强度"
+        "high:高推理强度"
+        "xhigh:超高推理强度"
+        "max:最大推理强度"
+      )
+      _describe -t efforts "推理强度" efforts
+      return 0
+      ;;
+    --worktree)
+      _ai_git_branches
+      return 0
+      ;;
+    --agent-model|--review-model)
+      return 0
+      ;;
+  esac
+  if (( CURRENT == 2 )) && [[ "${words[CURRENT]}" != -* ]]; then
+    _ai_task_names
+    return 0
+  fi
+  local -a opts=(
+    "--worktree:创建隔离 git worktree"
+    "--link-env:软链接主仓库 .env"
+    "--agent:指定左侧做事 AI"
+    "--agent-model:覆盖左侧模型"
+    "--agent-effort:覆盖左侧推理强度"
+    "--reviewer:指定右侧只读审查 AI"
+    "--review-model:覆盖右侧模型"
+    "--review-effort:覆盖右侧推理强度"
+    "--detach:后台创建不进入"
+    "--dry-run:仅预览命令不执行"
+    "-h:显示帮助"
+    "--help:显示帮助"
+  )
+  _describe -t options "选项" opts
+}
+
+_ai_task_done() {
+  if (( CURRENT == 2 )) && [[ "${words[CURRENT]}" != -* ]]; then
+    _ai_task_names
+    return 0
+  fi
+  local -a opts=(
+    "--keep-branch:保留 task/* 分支"
+    "--yes:跳过确认"
+    "-h:显示帮助"
+    "--help:显示帮助"
+  )
+  _describe -t options "选项" opts
+}
+
+_ai_review_save() {
+  local prev="${words[CURRENT-1]}"
+  case "$prev" in
+    --base) _ai_git_branches; return 0 ;;
+    --lines)
+      compadd -J lines -X $'%{\e[33m%}回溯行数%{\e[0m%}' -- 500 1000 2000 5000
+      return 0
+      ;;
+  esac
+  if (( CURRENT == 2 )) && [[ "${words[CURRENT]}" != -* ]]; then
+    _ai_task_names
+    return 0
+  fi
+  if (( CURRENT == 3 )) && [[ "${words[CURRENT]}" != -* ]]; then
+    compadd -J rounds -X $'%{\e[33m%}审稿轮次%{\e[0m%}' -- 1 2 3 4 5
+    return 0
+  fi
+  local -a opts=(
+    "--lines:抓屏模式回溯行数（默认 2000）"
+    "--codex:运行只读 codex review"
+    "--base:指定对比基准分支"
+    "-h:显示帮助"
+    "--help:显示帮助"
+  )
+  _describe -t options "选项" opts
+}
+
+_ai_alert() {
+  if (( CURRENT == 2 )); then
+    local -a tools=(
+      "agy:Antigravity CLI"
+      "claude:Claude Code"
+      "codex:Codex CLI"
+    )
+    _describe -t tools "AI 工具" tools
+  fi
+}
+
+compdef _ai_tmux ai-tmux
+compdef _ai_task ai-task
+compdef _ai_task_done ai-task-done
+compdef _ai_review_save ai-review-save
+compdef _ai_alert ai-alert
