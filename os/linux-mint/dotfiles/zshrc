@@ -155,10 +155,22 @@ zaip() {
 # 快速上手：AI 效率工作流（glow 分页查看）
 alias start='glow -p ~/Documents/快速上手-AI效率工作流.md'
 
-# === ai-* 命令 zsh 补全 ===
+# === ai-* 与本地工作流命令 zsh 补全 ===
 if ! (( $+functions[compdef] )); then
   autoload -Uz compinit && compinit
 fi
+
+_ai_filter_used_opts() {
+  local -a kept=()
+  local item opt
+  for item in "$@"; do
+    opt="${item%%:*}"
+    if (( ${words[2,CURRENT-1][(Ie)$opt]} == 0 )); then
+      kept+=("$item")
+    fi
+  done
+  reply=("${kept[@]}")
+}
 
 _ai_tmux_sessions() {
   local -a sessions
@@ -167,9 +179,23 @@ _ai_tmux_sessions() {
   (( ${#sessions} )) && compadd -J sessions -X $'%{\e[33m%}已有 tmux 会话%{\e[0m%}' -- $sessions
 }
 
+_ai_zellij_sessions() {
+  local -a sessions
+  sessions=(${(f)"$(zellij list-sessions --no-formatting 2>/dev/null | awk "{print \$1}")"})
+  sessions=(${sessions:#})
+  (( ${#sessions} )) && compadd -J zellij_sessions -X $'%{\e[33m%}已有 Zellij 会话%{\e[0m%}' -- $sessions
+}
+
 _ai_task_names() {
+  local wt_root="${AI_WT_ROOT:-$HOME/worktrees}"
   local -a names
-  names=(${(f)"$(tmux list-sessions -F "#{session_name}" 2>/dev/null | sed -n "s/^ai-//p"; git branch --list "task/*" --format="%(refname:short)" 2>/dev/null | sed "s|^task/||")"})
+  names=(${(f)"$(
+    tmux list-sessions -F "#{session_name}" 2>/dev/null | sed -n "s/^ai-//p"
+    git branch --list "task/*" --format="%(refname:short)" 2>/dev/null | sed "s|^task/||"
+    if [[ -d "$wt_root" ]]; then
+      find "$wt_root" -maxdepth 2 -mindepth 1 -type d -printf "%f\n" 2>/dev/null
+    fi
+  )"})
   names=(${(u)names:#})
   (( ${#names} )) && compadd -J tasks -X $'%{\e[33m%}已有任务名%{\e[0m%}' -- $names
 }
@@ -194,7 +220,9 @@ _ai_tmux() {
       "-n:指定或复用 tmux 会话名"
       "-h:显示帮助"
     )
-    _describe -t options "选项" opts
+    local -a reply=()
+    _ai_filter_used_opts "${opts[@]}"
+    (( ${#reply} )) && _describe -t options "选项" reply
     return 0
   fi
   local -a tools=(
@@ -255,7 +283,9 @@ _ai_task() {
     "-h:显示帮助"
     "--help:显示帮助"
   )
-  _describe -t options "选项" opts
+  local -a reply=()
+  _ai_filter_used_opts "${opts[@]}"
+  (( ${#reply} )) && _describe -t options "选项" reply
 }
 
 _ai_task_done() {
@@ -269,7 +299,9 @@ _ai_task_done() {
     "-h:显示帮助"
     "--help:显示帮助"
   )
-  _describe -t options "选项" opts
+  local -a reply=()
+  _ai_filter_used_opts "${opts[@]}"
+  (( ${#reply} )) && _describe -t options "选项" reply
 }
 
 _ai_review_save() {
@@ -296,7 +328,9 @@ _ai_review_save() {
     "-h:显示帮助"
     "--help:显示帮助"
   )
-  _describe -t options "选项" opts
+  local -a reply=()
+  _ai_filter_used_opts "${opts[@]}"
+  (( ${#reply} )) && _describe -t options "选项" reply
 }
 
 _ai_alert() {
@@ -310,8 +344,50 @@ _ai_alert() {
   fi
 }
 
+_ai_zai() {
+  if (( CURRENT == 2 )); then
+    _ai_zellij_sessions
+  fi
+}
+
+_md2office() {
+  local prev="${words[CURRENT-1]}"
+  local cur="${words[CURRENT]}"
+  if [[ "$prev" == "--out" ]]; then
+    _files -/
+    return 0
+  fi
+  if [[ "$cur" == -* ]]; then
+    local -a opts=(
+      "--pptx:按 ## 分页生成 PPTX + PDF"
+      "--pdf:已有 Office 文件只转 PDF"
+      "--no-pdf:仅生成 docx/pptx，不转 PDF"
+      "--out:指定输出目录"
+      "-h:显示帮助"
+      "--help:显示帮助"
+    )
+    local -a reply=()
+    _ai_filter_used_opts "${opts[@]}"
+    (( ${#reply} )) && _describe -t options "选项" reply
+    return 0
+  fi
+  _files -g "*.(md|markdown|docx|xlsx|pptx|odt|ods|odp|rtf)(-.)"
+}
+
+_md_files() {
+  _files -g "*.(md|markdown)(-.)"
+}
+
+_md_popup() {
+  _files -/
+}
+
 compdef _ai_tmux ai-tmux
 compdef _ai_task ai-task
 compdef _ai_task_done ai-task-done
 compdef _ai_review_save ai-review-save
 compdef _ai_alert ai-alert
+compdef _ai_zai zai zaip
+compdef _md2office md2office
+compdef _md_files mdopen mdview
+compdef _md_popup md-popup
